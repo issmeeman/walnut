@@ -37,9 +37,9 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 
 Ice, heavy snow, extreme cold, or very high gusts do **not** get a celebratory screen. The demand number can still be high. The verdict switches to **Don’t ride**.
 
-With no ratings saved, confidence sits around 12%. Live weather does not count as evidence of orders. One rating in the current day and time slot lifts that hour into the mid-20s. A long log can rise toward about 75%. It never hits 100, because the model never sees DoorDash’s orders. A lookup further than a few hours out is marked down again, and past the hourly forecast it says the score is calendar-only.
+The Now screen does not show a confidence percentage. That number used to start near 12% and only rose when a rating was saved on the phone, which read as “this score is probably wrong.” The score is a public estimate. DoorDash does not share live orders, and the screen says so. A missing rating for the slot does not throw the number out. Checked on 93 dashes around 40th & Walnut from October 12 to December 6, 2026, higher scores tended to pay better per hour. One hour can still miss. A lookup further out says when the weather forecast is thinning, and past the hourly forecast it says the score is calendar-only.
 
-A bare weekday curve is not shown as a sure thing. Lunch and the quiet hours are pulled toward the middle until something else is in the number: bad weather, a game, a holiday, a campus shutdown, or a rating for that slot. The words under the score do not say to head out on that guess. Dinner keeps more of its usual shape, and the line still says when that shape is only a pattern.
+A bare weekday curve is not shown as a sure thing. Lunch and the quiet hours are pulled toward the middle until something else is in the number: bad weather, a game, a holiday, a campus shutdown, or a rating for that slot. Dinner keeps more of its usual shape. The words name that shape. They do not tell you the number is a guess.
 
 ## Learning
 

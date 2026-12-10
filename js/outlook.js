@@ -1,6 +1,6 @@
 import { scoreAt, estOrdersPerHour, bandFor, verdictFor } from "./score.js";
 import { HOME, clamp } from "./util.js";
-import { formatTime, zonedParts } from "./time.js";
+import { DAY_NAMES, daypart, formatTime, zonedParts } from "./time.js";
 import { sunTimes } from "./sun.js";
 
 export function leadFactor(hours) {
@@ -28,6 +28,37 @@ export function confidenceFor(ctx, leadHours, weatherMissing, bucket) {
   let c = baseConfidence(ctx, bucket) * leadFactor(leadHours);
   if (weatherMissing) c *= 0.72;
   return clamp(c, 0.08, 0.78);
+}
+
+export function slotPhrase(parts) {
+  if (!parts) return "hour";
+  const day = DAY_NAMES[parts.dow] || "This";
+  const part = daypart(parts.hour);
+  return `${day} ${part === "late" ? "late night" : part}`;
+}
+
+export function sourceNote(current, learning = {}) {
+  const slot = slotPhrase(current?.parts);
+  const bucket = current?.bucket;
+  const rated = (learning.bucketN?.[bucket] || 0) >= 0.5;
+  const paid = (learning.bucketPayN?.[bucket] || 0) >= 0.5;
+  const seed = Boolean(learning.seedActive) && bucket === "4-lunch" && (learning.bucketN?.[bucket] || 0) < 1.5;
+  if (seed) return "A built-in note covers this Thursday lunch. DoorDash does not share live orders.";
+  if (rated) return `Your rating for this ${slot} is in the number. DoorDash still does not share live orders.`;
+  if (paid) return `Pay is logged for this ${slot}. DoorDash does not share live orders. A rating still moves this slot right away.`;
+  return `Nothing saved for this ${slot}. That does not throw the number out. DoorDash does not share live orders.`;
+}
+
+export function windowHonesty(result) {
+  const bits = [];
+  if (result.passed) bits.push("That window has already passed.");
+  else if (result.leadHours > 1) bits.push(`About ${Math.round(result.leadHours)} hours out.`);
+  else bits.push("Close in.");
+  if (result.calendarOnly) bits.push("No hourly weather this far out. This is the usual pattern plus the calendar.");
+  else if (result.leadHours > 48) bits.push("The weather forecast gets less sure with time.");
+  else bits.push("Hourly forecast weather is in this.");
+  bits.push("DoorDash does not share live orders.");
+  return bits.join(" ");
 }
 
 export function uncertaintyPoints(leadHours, weatherMissing) {
@@ -171,10 +202,11 @@ export function goCall(current, hours, windows, now) {
     };
   }
   if (current.unconfirmed) {
+    const slot = slotPhrase(current.parts);
     return {
       action: "optional",
-      title: current.score >= 60 ? "The usual rush shape, not a live read." : "Only if you're already out.",
-      detail: "No order volume, and no rating for this slot. The number is the weekday pattern.",
+      title: current.score >= 60 ? "Usual strong hour." : current.score >= 45 ? "Usual hour for this time." : "Quieter usual hour.",
+      detail: `DoorDash does not share live orders, and there is no rating for this ${slot}. The number is the weekday pattern, today's weather, and the calendar. A missing rating does not make it a guess.`,
     };
   }
   return {
@@ -317,6 +349,7 @@ function dayPeaks(hours, now, ctx) {
       hourLabel: formatTime(new Date(best.at)),
       band: bandFor(best.score),
       confidence: confidenceFor(ctx, best.leadHours, missing > 0.5, best.bucket),
+      rated: (ctx?.learning?.bucketN?.[best.bucket] || 0) >= 0.5,
       calendarOnly: missing > 0.5,
     });
   }
