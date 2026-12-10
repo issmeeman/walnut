@@ -2,8 +2,8 @@ import { academic } from "./academic.js";
 import { cvsForecastLine, showCvsLogger } from "./cvs.js";
 import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
-import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, stretchesFrom } from "./learn.js";
-import { buildOutlook, scoreWindow } from "./outlook.js";
+import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
+import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
@@ -130,14 +130,7 @@ function baseContext(now, weatherHours, extra = {}) {
 }
 
 function learnable(shifts) {
-  return (shifts || []).map((s) => {
-    const realized = realizedFromShift(s);
-    return {
-      ...s,
-      realized: Number.isFinite(s.realized) ? s.realized : realized.value,
-      weight: Number.isFinite(s.weight) ? s.weight : realized.weight,
-    };
-  });
+  return (shifts || []).map((s) => resolveObservation(s));
 }
 
 function mergedWeather() {
@@ -289,7 +282,6 @@ function renderNow() {
     return;
   }
   const hours = state.outlook.hours.slice(0, 12);
-  const conf = Math.round((cur.confidence || 0) * 100);
   const embers = Array.from({ length: 6 }, () => `<i class="ember"></i>`).join("");
   root.innerHTML = `
     ${dryHtml()}
@@ -330,11 +322,11 @@ function renderNow() {
       <div class="chart mini">${hours.map((h) => barHtml(h)).join("")}</div>
     </section>
     <section class="panel">
-      <h2 class="section-title">Confidence</h2>
+      <h2 class="section-title">Where this comes from</h2>
       <div class="conf">
-        <div class="conf-row"><span>Confidence ${conf}%</span><span>${esc(formatUpdated(state.clock))}</span></div>
-        <div class="conf-bar"><span style="width:${conf}%"></span></div>
-        <p class="tiny">${esc(confidenceNote(cur))}</p>
+        <p>${esc(sourceNote(cur, state.learning))}</p>
+        <p class="tiny">On 93 dashes here this fall, higher scores tended to pay better per hour. One hour can still miss.</p>
+        <p class="tiny">${esc(formatUpdated(state.clock))}</p>
       </div>
       ${badgeHtml()}
     </section>
@@ -404,15 +396,6 @@ function activePulse(cur) {
   const matches = (state.log.pulses || []).filter((p) => p.isoDate === cur.parts.isoDate && p.bucket === cur.bucket);
   matches.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return matches[0] || null;
-}
-
-function confidenceNote(cur) {
-  const bucketN = state.learning?.bucketN?.[cur.bucket] || 0;
-  if (state.learning?.seedActive && cur.bucket === "4-lunch" && bucketN < 1.5) {
-    return "Built-in note for this slot. Still no live DoorDash orders.";
-  }
-  if (bucketN >= 0.5) return "A rating covers this slot. Still no live DoorDash orders.";
-  return "No live orders, and nothing saved for this slot.";
 }
 
 function badgeHtml() {
@@ -489,7 +472,7 @@ function renderHours() {
     </section>
     <section class="panel">
     <h2 class="section-title">Coming days</h2>
-    <div class="days">${days.map((d) => `<article class="card day"><span>${esc(d.label)}</span><b>${d.peak}</b><p>${esc(d.hourLabel)}${d.calendarOnly ? " · calendar only" : ""} · ${Math.round(d.confidence * 100)}%</p></article>`).join("")}</div>
+    <div class="days">${days.map((d) => `<article class="card day"><span>${esc(d.label)}</span><b>${d.peak}</b><p>${esc(d.hourLabel)} · ${esc(d.calendarOnly ? "calendar only" : d.rated ? "your rating" : "forecast")}</p></article>`).join("")}</div>
     </section>
     ${upcomingHtml()}
     ${cityDeskHtml()}
@@ -497,14 +480,8 @@ function renderHours() {
 }
 
 function lookupHtml(result) {
-  const pct = Math.round(result.confidence * 100);
-  const lead = result.leadHours > 1 ? `${Math.round(result.leadHours)} hours out` : "close in";
   const range = `About ${result.score}, give or take ${result.uncertainty}.`;
-  let honesty = `${pct}% confidence, ${lead}.`;
-  if (result.calendarOnly) honesty += " No hourly weather this far out. This is the usual pattern plus the calendar.";
-  else if (result.leadHours > 48) honesty += " The weather forecast gets less sure with time.";
-  else honesty += " Hourly forecast weather is in this.";
-  if (result.passed) honesty += " That window has already passed.";
+  const honesty = windowHonesty(result);
   return `<article class="panel lookup-result">
     <h2 class="section-title">This window</h2>
     <div class="big">${result.score}</div>
@@ -758,7 +735,8 @@ function currentStreak(shifts) {
   const ordered = [...shifts].sort((a, b) => Date.parse(a.end) - Date.parse(b.end));
   let n = 0;
   for (let i = ordered.length - 1; i >= 0; i--) {
-    const realized = Number.isFinite(ordered[i].realized) ? ordered[i].realized : realizedFromShift(ordered[i]).value;
+    const fresh = realizedFromShift(ordered[i]);
+    const realized = fresh.weight > 0 ? fresh.value : ordered[i].realized;
     if (realized >= 70) n += 1;
     else break;
   }

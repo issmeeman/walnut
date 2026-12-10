@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { academic } from "../js/academic.js";
 import { EMPTY_LEARNING } from "../js/learn.js";
-import { buildOutlook, confidenceFor, scoreWindow } from "../js/outlook.js";
+import { buildOutlook, confidenceFor, goCall, scoreWindow, sourceNote, windowHonesty } from "../js/outlook.js";
 import { hourKey, zonedParts, zonedTimeToUtc } from "../js/time.js";
 import { sunTimes } from "../js/sun.js";
 
@@ -61,6 +61,27 @@ test("a future window reports a lower confidence than right now", () => {
   assert.ok(near.score > 60);
   const bare = confidenceFor(context, 0, false);
   assert.ok(bare < 0.2, `empty confidence ${bare}`);
+});
+
+test("a bare afternoon does not call itself 14 percent sure", () => {
+  const now = zonedTimeToUtc(2026, 12, 10, 14, 41);
+  const outlook = buildOutlook(now, ctxAt(now), 6);
+  const call = outlook.go;
+  assert.equal(call.action, "optional");
+  assert.match(call.detail, /DoorDash doesn't share live orders/);
+  assert.match(call.detail, /Worth using as a guide/);
+  assert.match(call.detail, /You haven't rated this Thursday afternoon/);
+  assert.doesNotMatch(`${call.title} ${call.detail}`, /confidence|14%|throw the number|make it a guess|only if you're already out/i);
+  const note = sourceNote(outlook.current, {});
+  assert.match(note, /haven't rated this Thursday afternoon/);
+  assert.match(note, /usual Thursday afternoon, today's weather, and the calendar/);
+  assert.match(note, /Worth using as a guide/);
+  assert.doesNotMatch(note, /throw the number/);
+  const far = scoreWindow(zonedTimeToUtc(2026, 12, 12, 18, 0), zonedTimeToUtc(2026, 12, 12, 20, 0), ctxAt(now));
+  const honesty = windowHonesty(far);
+  assert.doesNotMatch(honesty, /% confidence/);
+  assert.match(honesty, /DoorDash doesn't share live orders/);
+  assert.equal(goCall(outlook.current, outlook.hours, outlook.windows, now).title, call.title);
 });
 
 test("calendar-only hours past the forecast say the weather is missing", () => {

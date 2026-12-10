@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { academic } from "../js/academic.js";
 import { EMPTY_LEARNING } from "../js/learn.js";
-import { scoreAt } from "../js/score.js";
+import { baselinePoints, competitionPoints, estOrdersPerHour, scoreAt, weatherDemand } from "../js/score.js";
 import { windChillF } from "../js/sun.js";
 import { hourKey, zonedParts, zonedTimeToUtc } from "../js/time.js";
 
@@ -173,6 +173,33 @@ test("breakdown adds up to the score", () => {
   assert.equal(sum, scored.score);
   assert.ok(scored.score >= 83, `expected a fire score, got ${scored.score}`);
   assert.equal(scored.celebrate, true);
+});
+
+test("weekday mornings follow the logged pay pattern", () => {
+  const mon = baselinePoints(1, 9);
+  const fri = baselinePoints(5, 9);
+  const sat = baselinePoints(6, 9);
+  assert.ok(mon < fri, `${mon} vs ${fri}`);
+  assert.ok(sat > mon, `${sat} vs ${mon}`);
+  assert.ok(baselinePoints(4, 12) < 62);
+});
+
+test("mild weather is not a penalty and a pleasant peak is not extra competition", () => {
+  const nice = weatherDemand({ ...clear, tempF: 70, pop: 0 }, null);
+  assert.ok(nice.points >= 0, nice.label);
+  assert.equal(/easy walking/i.test(nice.label), false);
+  const chilly = weatherDemand({ ...clear, tempF: 38, pop: 0 }, null);
+  assert.equal(chilly.points, 0);
+  const peak = competitionPoints({ ...clear, tempF: 70, pop: 0, rain: false, windMph: 6 }, 12);
+  assert.ok(peak.points >= 0, `competition ${peak.points}`);
+});
+
+test("expected orders per hour track the logged delivery pace", () => {
+  assert.ok(estOrdersPerHour(40) >= 2.4 && estOrdersPerHour(40) <= 2.8);
+  assert.ok(estOrdersPerHour(52) >= 3.2 && estOrdersPerHour(52) <= 3.8);
+  assert.ok(estOrdersPerHour(65) >= 4);
+  assert.ok(estOrdersPerHour(70) > estOrdersPerHour(50));
+  assert.ok(estOrdersPerHour(50) > estOrdersPerHour(20));
 });
 
 test("scores stay inside 0 to 100", () => {

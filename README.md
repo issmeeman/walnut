@@ -22,9 +22,9 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 
 | Piece | What it does |
 |---|---|
-| Weekday and hour | Lunch and dinner are the base. Friday and Saturday evenings run hotter. Mid-afternoon and deep night run cold. University City Saturdays get a late bump. |
+| Weekday and hour | Lunch and dinner are the base. Friday and Saturday evenings run hotter. Mid-afternoon and deep night run cold. University City Saturdays get a late bump. Mon–Wed daytime is lighter than Thu–Fri, and weekend mornings run a bit hotter than weekday mornings, from dashes logged Oct 12–Dec 6, 2026. |
 | Hospital shift change | Small bumps at 7 AM, 3 PM, and 11 PM. This is a prior for HUP, CHOP, and Penn Presbyterian. It is not a live census. |
-| Weather | Rain, snow, and cold raise ordering. A dry, mild hour in a walkable neighborhood lowers it. Capped around +18 / −6. |
+| Weather | Rain, snow, freezing cold, and extreme heat raise ordering. A chilly hour (above freezing) or a pleasant dry hour does not move the score on its own. Capped around +18 / −6. |
 | Campus | Penn and Drexel term dates. Finals add a little after 8 PM, when people are still on campus studying. Daytime exams are not a demand boost. Reading days add a little, more in the evening. Break subtracts. Both schools on break is the big drop, and it is capped so the hospitals and the neighbors still count. Summer is a smaller dip. |
 | CVS scans | 9:00–9:50 only, from Matthew’s own report. The prior is 2.5 tasks at $10.80 (about $22–$32, usually 2–3). That is +26 on the score before any log. It is not a guarantee, and it is zero after 9:50. Optional counts he saves for a morning pull the estimate, shrunk toward 2.5. |
 | Nearby games | Home events at the Palestra, Franklin Field, the Daskalakis Center, and Penn Park. The largest bump is the 75 minutes after the scheduled end, when people are leaving. |
@@ -32,27 +32,27 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 | Holidays | Thanksgiving and Christmas pull down. Christmas Eve evening pulls down. New Year’s Eve evening and New Year’s Day midday push up. July 4th afternoon pulls down a little. |
 | Payday | +4 on a weekday 1st or 15th, or +3 on the Friday before when that date is a weekend. This is a typical calendar, not your employer’s. |
 | News | At most +3, and only for a fresh local disruption (strike, closure, outage). Weather headlines are not double-counted. |
-| Likely competition | A small guess, capped at ±6. Nasty weather and late hours are treated as fewer scooters out. A pleasant peak hour is treated as more people chasing it. **We cannot see how many Dashers are online.** |
+| Likely competition | A small guess, capped at ±6. Nasty weather and late hours are treated as fewer scooters out. **We cannot see how many Dashers are online.** |
 | Scooter pace | Heavy rain, snow, and strong wind shave a few points because trips take longer. |
 
 Ice, heavy snow, extreme cold, or very high gusts do **not** get a celebratory screen. The demand number can still be high. The verdict switches to **Don’t ride**.
 
-With no ratings saved, confidence sits around 12%. Live weather does not count as evidence of orders. One rating in the current day and time slot lifts that hour into the mid-20s. A long log can rise toward about 75%. It never hits 100, because the model never sees DoorDash’s orders. A lookup further than a few hours out is marked down again, and past the hourly forecast it says the score is calendar-only.
+The Now screen does not show a confidence percentage. That number used to start near 12% and only rose when a rating was saved on the phone, which read as “this score is probably wrong.” If you have not rated this weekday and hour on this phone, the screen says so, and it still tells you the score is the usual pattern for that time, today’s weather, and the calendar, so it is worth using as a guide. DoorDash does not share live orders, and the screen says that too. On 93 dashes around 40th & Walnut from October 12 to December 6, 2026, higher scores tended to pay better per hour. One hour can still miss. A lookup further out says when the weather forecast is thinning, and past the hourly forecast it says the score is calendar-only.
 
-A bare weekday curve is not shown as a sure thing. Lunch and the quiet hours are pulled toward the middle until something else is in the number: bad weather, a game, a holiday, a campus shutdown, or a rating for that slot. The words under the score do not say to head out on that guess. Dinner keeps more of its usual shape, and the line still says when that shape is only a pattern.
+A bare weekday curve is held a little toward the middle until something else is in the score: bad weather, a game, a holiday, a campus shutdown, or a rating for that time. Dinner keeps more of its usual shape.
 
 ## Learning
 
 Shift logs live in `localStorage` under `walnut.v1`. Export writes `walnut-shifts.json`. Import merges by id. The push subscription is stored separately and is not included in the export.
 
-When you save a shift, Walnut stores the pre-learning factor mix for those hours (live weather if it has it, otherwise Open-Meteo’s archive). Your outcome is your 0–100 if you gave one, blended with earnings per hour if you entered both. Earnings alone use a prior map ($18/hr ≈ 58, $24/hr ≈ 76, $32/hr ≈ 90). That map is a starting assumption, not a DoorDash statistic. Order count alone is a weaker signal.
+When you save a shift, Walnut stores the pre-learning factor mix for those hours (live weather if it has it, otherwise Open-Meteo’s archive). Your outcome is your 0–100 if you gave one, blended with earnings per hour if you entered both. Earnings alone use a prior map centered on logged dashes around here ($22/hr ≈ 34, $33/hr ≈ 52, $45/hr ≈ 82). A normal hour is not treated as on fire. Order count alone is a weaker signal on the same idea (about 3.3 deliveries an hour ≈ 52). Saved shifts keep their earnings, hours, and rating. The fit reads those again, so an older saved score from the previous map does not stay stuck.
 
 The fit is recomputed from the whole log every time. Quick ratings on Now are stored with the shifts, on the phone, and the latest one for a day and slot is the one that counts.
 
-- Each factor’s weight is a through-origin regression of your residual on that factor, shrunk hard toward the default (prior strength 12) and clamped to 0.65–1.35. One odd shift barely moves it.
-- Each weekday daypart (Thursday lunch, Thursday dinner, and so on) gets an additive bias. One rating moves that slot: prior strength 0.5, clamped to ±36. A second and third rating pull it the rest of the way. It does not wait for eight shifts.
+- Each factor’s weight is a through-origin regression of your rating residual on that factor, shrunk hard toward the default (prior strength 12) and clamped to 0.65–1.35. Hours where that factor was zero do not count as evidence. Earnings alone do not move factor weights. One odd rating barely moves them.
+- Each weekday daypart (Thursday lunch, Thursday dinner, and so on) gets an additive bias. One rating moves that slot: prior strength 0.5, clamped to ±36. A second and third rating pull it the rest of the way. It does not wait for eight shifts. Earnings and order counts use a separate prior of 16, and a pay correction smaller than 6 points is dropped, so one paid shift does not move the slot or clear the “no live read” pull. A rating still does.
 - The same rating also pulls the next few hours of that same stretch toward the number you just gave, so the live score moves while you are still out.
-- A global offset catches a consistent high or low, shrunk with prior strength 18 and clamped to ±8, so one lunch cannot drag every hour.
+- A global offset catches a consistent high or low in your ratings, shrunk with prior strength 18 and clamped to ±8, so one lunch cannot drag every hour. Pay does not move that offset.
 
 A built-in note is included until you log that slot yourself: Thursday Dec 10, 2026, about 11:20 AM ET, rated about 30, while the old model said 66. It is labeled in the log. It is not written into your saved shifts, and a shift or a quick rating for that Thursday lunch replaces it.
 
@@ -61,7 +61,7 @@ The Log tab says this in plain language.
 ## Scooter extras
 
 - **Feels-like while riding** uses the NWS wind-chill formula with airflow at least 12 mph, because you are moving.
-- **Range** scales a mild-day pack you can edit (default 18 miles). The curve is about 100% at 70°F, about 80% at freezing, about 65% at 15°F, with a further cut for wind. That is published lithium-ion behavior, not a measurement of your scooter. A busy hour is counted as roughly 1.7 miles ridden per order, which is the 0.6–1.3 mile customer leg plus the ride to the next pickup.
+- **Range** scales a mild-day pack you can edit (default 18 miles). The curve is about 100% at 70°F, about 80% at freezing, about 65% at 15°F, with a further cut for wind. That is published lithium-ion behavior, not a measurement of your scooter. Expected deliveries per dash hour follow the Oct 12–Dec 6 log: about 2.5 around a score of 40, about 3.5 around 55, about 4.5 once the score is hot. A busy hour is counted as roughly 1.7 miles ridden per order, which is the 0.6–1.3 mile customer leg plus the ride to the next pickup.
 - **Sunset** is computed on the phone (checked against Open-Meteo for Dec 10, 2026, about 4:35 PM).
 - **Closures** inside 2 miles come from Philadelphia’s lane-closure layer. They affect the scooter note, not demand.
 

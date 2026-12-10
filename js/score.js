@@ -8,7 +8,7 @@ import { ridingFeelsLike } from "./sun.js";
 const SHAPE = [
   26, 16, 9, 6, 6, 10,
   22, 32, 34, 32,
-  40, 62, 70, 60,
+  40, 52, 56, 50,
   44, 33, 36, 54,
   70, 76, 72, 60,
   54, 40,
@@ -47,6 +47,12 @@ export function baselinePoints(dow, hour) {
     if (hour >= 11 && hour <= 13) v = Math.max(v, 60);
     if (hour >= 21 || hour <= 1) v *= 0.78;
   }
+  // Oct 12–Dec 6 dashes: Mon–Wed daytime ran about $7/hr under Thu–Sun,
+  // and weekend mornings ran above weekday mornings. Lunch's old peak
+  // sat above afternoons that paid as well or better.
+  if (dow >= 1 && dow <= 3 && hour >= 6 && hour <= 16) v *= 0.85;
+  if ((dow === 4 || dow === 5) && hour >= 7 && hour <= 16) v *= 1.08;
+  if ((dow === 6 || dow === 0) && hour >= 7 && hour <= 10) v *= 1.15;
   return Math.round(v);
 }
 
@@ -73,10 +79,10 @@ export function weatherDemand(wx, aqi) {
     pts += 12;
     reasons.push("snow");
   } else if (finite(wx.precipIn) >= 0.15 || (rain && pop >= 80)) {
-    pts += 14;
+    pts += 10;
     reasons.push("heavy rain");
   } else if (rain || pop >= 50) {
-    pts += 10;
+    pts += 6;
     reasons.push("rain");
   } else if (pop >= 30) {
     pts += 5;
@@ -90,18 +96,12 @@ export function weatherDemand(wx, aqi) {
   } else if (t <= 32) {
     pts += 5;
     reasons.push("freezing");
-  } else if (t <= 42) {
-    pts += 2;
-    reasons.push("cold");
   } else if (t >= 95) {
     pts += 6;
     reasons.push("extreme heat");
   } else if (t >= 88) {
     pts += 4;
     reasons.push("hot");
-  } else if (t >= 60 && t <= 78 && pop < 20 && !rain && !snow && !ice) {
-    pts -= 4;
-    reasons.push("easy walking weather");
   }
   if (finite(aqi) >= 150) {
     pts += 2;
@@ -115,13 +115,10 @@ export function weatherDemand(wx, aqi) {
 export function competitionPoints(wx, hour) {
   if (!wx || !Number.isFinite(wx.tempF)) return { points: 0, label: "" };
   let c = 0;
-  const peak = (hour >= 11 && hour <= 13) || (hour >= 17 && hour <= 20);
   const late = hour >= 22 || hour < 7;
   const nasty = wx.rain || wx.snow || wx.ice || wx.tempF < 36 || finite(wx.windMph) >= 20 || finite(wx.pop) >= 50;
-  const pleasant = wx.tempF >= 55 && wx.tempF <= 80 && !nasty;
-  if (peak && pleasant) c -= 4;
   if (wx.ice) c += 6;
-  else if (nasty) c += 5;
+  else if (nasty) c += 2;
   if (late) c += 3;
   if (wx.tempF < 28) c += 2;
   c = clamp(c, -6, 6);
@@ -404,11 +401,15 @@ export function rangeFactor(tempF, windMph) {
 }
 
 export function estOrdersPerHour(score) {
-  if (score < 25) return 0.6;
-  if (score < 45) return 1.0;
-  if (score < 65) return 1.6;
-  if (score < 80) return 2.2;
-  return 2.7;
+  // Deliveries per dash hour on the Oct 12–Dec 6 log: about 2.5 when the
+  // score is around 40, about 3.3 around 50, about 4.3 around 60, about 4.7
+  // once the score is in the hot band. Below 30 is outside that log.
+  if (score < 30) return 1.8;
+  if (score < 42) return 2.5;
+  if (score < 50) return 2.9;
+  if (score < 58) return 3.5;
+  if (score < 68) return 4.3;
+  return 4.7;
 }
 
 export function bandFor(score) {
@@ -595,9 +596,9 @@ export function scoreAt(date, ctx) {
   if (unconfirmed.points) {
     rows.push({
       id: "unconfirmed",
-      label: "No live read",
+      label: "No rating yet",
       points: unconfirmed.points,
-      detail: "No DoorDash volume, and no rating saved for this day and time slot. The weekday curve is pulled toward the middle so it is not shown as a sure thing.",
+      detail: "You haven't rated this day and time on this phone. Today's weather and the calendar are still in the score.",
     });
   }
   if (stretch.points) {
@@ -625,8 +626,9 @@ export function scoreAt(date, ctx) {
   let celebrate = visual === "fire" || visual === "hot";
   if (unconfirmed.thin) {
     celebrate = false;
-    why = "No live orders in this. It's the usual shape for the hour, held back so a bare guess isn't a green light.";
-    kicker = score >= 50 ? "Usual pattern only." : "Not a reason to head out.";
+    const slot = `${day} ${daypartLabel(actual.parts.hour)}`;
+    why = `You haven't rated this ${slot}. It's still the usual ${slot}, today's weather, and the calendar.`;
+    kicker = "Use this as a guide.";
   } else if (stretch.points && stretch.builtin) {
     why = "Built-in note from Thursday Dec 10, about 11:20 AM: this stretch was about 30. It counts until you log the slot yourself.";
   } else if (stretch.points) {

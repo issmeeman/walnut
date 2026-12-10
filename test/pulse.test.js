@@ -65,6 +65,11 @@ test("a bare Thursday lunch is not Good and does not say to head out", () => {
   assert.notEqual(scored.verdict, "Good");
   assert.equal(scored.unconfirmed, true);
   assert.doesNotMatch(scored.kicker, /worth heading out/i);
+  assert.match(scored.why, /haven't rated this Thursday lunch/);
+  assert.match(scored.why, /usual Thursday lunch, today's weather, and the calendar/);
+  assert.equal(scored.kicker, "Use this as a guide.");
+  assert.doesNotMatch(scored.why, /throw the number|still counts|bare guess/i);
+  assert.ok(scored.breakdown.some((row) => row.id === "unconfirmed" && row.label === "No rating yet"));
   assert.ok(scored.breakdown.some((row) => row.id === "unconfirmed" && row.points < 0));
   const sum = scored.breakdown.reduce((s, row) => s + row.points, 0);
   assert.equal(sum, scored.score);
@@ -79,7 +84,7 @@ test("the Dec 10 late-morning note pulls 11:20 toward 30", () => {
   assert.ok(Math.abs(scored.score - 30) < Math.abs(scored.score - 66));
   assert.notEqual(scored.verdict, "Good");
   assert.equal(scored.components.campus, 0);
-  assert.equal(scored.components.baseline, 62);
+  assert.equal(scored.components.baseline, 56);
   assert.ok(scored.bucketPoints <= -15, `bucket ${scored.bucketPoints}`);
   const conf = confidenceFor({ learning, weatherLive: true }, 0, false, scored.bucket);
   assert.ok(conf < 0.4, `confidence ${conf}`);
