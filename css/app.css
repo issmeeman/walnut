@@ -890,24 +890,7 @@ body[data-wx="snow"] .cloud { display: block; }
   letter-spacing: 0;
   margin-left: 1px;
 }
-.cell.earn > summary p { margin-top: 2px; }
-.payline {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 22px;
-  margin: 6px 0 5px;
-}
-.payline i {
-  flex: 1;
-  display: block;
-  border-radius: 3px 3px 1px 1px;
-  background: rgba(255, 255, 255, 0.28);
-  min-height: 3px;
-}
-.payline i.on { background: linear-gradient(180deg, #ffe0a4, #e0a050); }
-.payline i.thin { opacity: 0.45; }
-.payline i.off { opacity: 0.25; }
+.cell.earn > summary p { margin-top: 1px; }
 .cell.scooters {
   grid-column: 1 / -1;
   display: flex;

@@ -6,7 +6,7 @@ The score is an **estimate from public proxies**. DoorDash does not publish live
 
 ## What you see
 
-- **Now.** A dusk-to-dawn sky behind a large score, then a bird’s-eye of University City: campus calendars, the daylight arc, an estimate of the next two hours of pay, the next campus event or pro game, an estimate of dollars per hour if you dashed now, and an estimate of other scooters. The CVS window shows on this screen only from 8:15 through 10:59. Next hours are a curve with a score on every bar. Tap an hour for that window’s score and pay estimate. Tap the per-hour tile for the next few hours. Longer notes open with a tap.
+- **Now.** A dusk-to-dawn sky behind a large score, then a bird’s-eye of University City. The per-hour estimate sits beside the daylight arc, on the first screen. Below that: campus, the next event or pro game, what the next two hours add up to, and an estimate of other scooters. The CVS window shows on this screen only from 8:15 through 10:59. Next hours are a curve with a score on every bar. Tap an hour for that window’s score and pay estimate. Tap the per-hour tile for the following hours. Longer notes open with a tap.
 - **Hours.** The next 48 hours, each bar labeled with its score, the best blocks, coming days, and a window lookup (a date and a start and end, or tap an hour). The lookup includes the dash-time pay estimate. Calendar, headlines, and lighter-competition notes open with a tap. CVS mornings stay listed here when they fall in the forecast.
 - **Scooter.** Ride call from weather, wind, temperature, and daylight. Temperature, feels-like, wind, air quality, sunset and sunrise, and range. Demand stays on Now.
 - **Log.** Start, end, optional earnings, optional order count, and your own 0–100. Edit, delete, export, and import. The log stays on the phone.
@@ -44,7 +44,7 @@ A bare weekday curve is held a little toward the middle until something else is 
 
 The per-hour tile is separate from the 0–100 score. It is an estimate of dollars per hour of dash time (pay ÷ minutes on the dash) if you started a dash around the current clock time.
 
-It uses the 93 dashes from October 12 through December 6, 2026. A dash counts more when it started near this time of day. The same weekday counts more than another weekday, and a weekend day counts more than a weekday when today is a weekend. A longer dash counts a bit more, because a 20-minute rate is noisier than a two-hour rate. The tile shows the weighted middle, the middle half as a range, and how many dashes are in the pool. When the pool is thin, the range widens and the tile says so. When few dashes are that exact weekday, the line says how many are, and nearby days of the same kind fill in.
+It uses the 95 dashes from October 12 through December 10, 2026. The two from Thursday Dec 10 are in at the same weight as the rest. Together they paid about $17.65 per hour of dash time. A dash counts more when it started near this time of day. The same weekday counts more than another weekday, and a weekend day counts more than a weekday when today is a weekend. A longer dash counts a bit more, because a 20-minute rate is noisier than a two-hour rate. The tile shows the weighted middle, the middle half as “usually” that range, and the lowest dash in the pool as “as low as.” A bad hour can come in under the usual range. When the pool is thin, the range widens and the tile says so. When few dashes are that exact weekday, the line says how many are, and nearby days of the same kind fill in.
 
 Weeks are weighted the same. Pay was lower after about November 9. That was Matthew’s pace, not a change in the market, so those weeks stay in the pool at full strength.
 
@@ -52,7 +52,7 @@ Individual offers in the transcribed offer list have no clock time, and the dash
 
 A shift logged on the phone, with earnings and a start and end, joins the pool. If it matches a built-in dash (same date, start within 25 minutes), it replaces that dash. The built-in history is the baseline when the log is empty. The keys `walnut.v1`, `walnut.last`, and `walnut.push` are unchanged.
 
-The tile beside it, Next 2 hr, adds this hour’s estimate to the next hour’s. Tap the per-hour tile for the following hours. Tap a bar on Next hours and the Hours lookup repeats the estimate for that window.
+Next 2 hr, below that pair, adds this hour’s estimate to the next hour’s and spells out both pieces, such as “$36 this hour + $40 at 6p.” Tap the per-hour tile for the following hours. Tap a bar on Next hours and the Hours lookup repeats the estimate for that window.
 
 CVS photo tasks stay a morning feature: $10.80 a task, up to 3 stores. The Now screen shows that panel from 8:15 AM through 10:59 AM. It is not left up for the rest of the day. The Hours screen still names a morning that includes the window.
 
@@ -95,7 +95,7 @@ Verified from this environment on Dec 10, 2026. The hourly snapshot in `data/sna
 | [Nager.Date](https://date.nager.at/) US holidays for 2026 and 2027 | Holiday rules. Pennsylvania-only and national dates are kept. | Yes, and also stored in the snapshot. |
 | Penn Almanac and Drexel provost calendars | Term dates in `js/academic.js`, transcribed Dec 10, 2026. Drexel’s page writes winter break ending “January 3, 2026”; that is stored as January 3, 2027, the Sunday before winter classes start on January 4. | Bundled. |
 | Billy Penn, The Triangle, WHYY, 6abc, The Inquirer RSS | “Around town,” and a small disruption bump | No. |
-| Your dashes, Oct 12–Dec 6, 2026 | The per-hour pay estimate in `js/earn.js`. Logged shifts on the phone are added on top. | On the phone. |
+| Your dashes, Oct 12–Dec 10, 2026 | The per-hour pay estimate in `js/earn.js`. Logged shifts on the phone are added on top. | On the phone. |
 
 Not used, after checking:
 

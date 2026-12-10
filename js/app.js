@@ -465,30 +465,13 @@ function payNow(parts) {
   return payHours(parts.dow, minute, 8, state.log.shifts);
 }
 
-function paySpark(hours) {
-  const known = hours.filter((h) => h.ok && !h.thin);
-  const rates = (known.length ? known : hours.filter((h) => h.ok)).map((h) => h.perHour);
-  if (!rates.length) return "";
-  const min = Math.min(...rates);
-  const span = Math.max(6, Math.max(...rates) - min);
-  const bars = hours
-    .map((h, i) => {
-      if (!h.ok) return `<i class="off" style="height:4px"></i>`;
-      const height = Math.round(5 + ((h.perHour - min) / span) * 17);
-      const cls = [i === 0 ? "on" : "", h.thin ? "thin" : ""].filter(Boolean).join(" ");
-      return `<i class="${cls}" style="height:${Math.max(4, Math.min(22, height))}px"></i>`;
-    })
-    .join("");
-  return `<div class="payline" aria-hidden="true">${bars}</div>`;
-}
-
-function payBasis(est, parts) {
-  if (!est?.ok) return "Too few dashes near this hour";
-  const range = `${dollars(est.low)}–${dollars(est.high)}`;
-  if (est.thin) return `Thin · ${range} · ${est.n} dash${est.n === 1 ? "" : "es"}`;
+function payLines(est, parts) {
+  if (!est?.ok) return { usual: "Too few dashes near this hour", low: "" };
+  const usual = `${est.thin ? "Thin · " : ""}usually ${dollars(est.low)}–${dollars(est.high)}`;
   const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][parts.dow] || "";
-  if (est.borrowed) return `${range} · ${est.n} dashes, ${est.sameDow} ${day}`;
-  return `${range} · ${est.n} dashes`;
+  const count = est.borrowed ? `${est.n} dashes, ${est.sameDow} ${day}` : `${est.n} dash${est.n === 1 ? "" : "es"}`;
+  const low = Number.isFinite(est.floor) ? `as low as ${dollars(est.floor)} · ${count}` : count;
+  return { usual, low };
 }
 
 function payNote(est, parts) {
@@ -502,7 +485,7 @@ function payNote(est, parts) {
         ? `This leans on other ${kin}.`
         : `${est.sameDow} ${day} dash${est.sameDow === 1 ? "" : "es"}, so other ${kin} fill in.`;
   const thin = est.thin ? " Thin sample, so the range is wide." : "";
-  return `${mix}${thin} Dash time. Oct 12–Dec 6 count the same, including after Nov 9. Logged shifts count too.`;
+  return `${mix}${thin} Usually is the middle half. A bad hour can come in lower. Dash time. Oct 12–Dec 10 count the same, including after Nov 9. Logged shifts count too.`;
 }
 
 function upcomingPayLine(hours) {
@@ -528,24 +511,25 @@ function twoHourCell(hours) {
     return `<article class="cell outing"><header><span>Next 2 hr</span><span>Est.</span></header><b>—</b><p>Too few dashes</p></article>`;
   }
   const sum = dollars(now.perHour + next.perHour);
-  const thin = now.thin || next.thin ? "Thin · " : "";
-  return `<article class="cell outing"><header><span>Next 2 hr</span><span>Est.</span></header><b>${sum}</b><p>${thin}${esc(clockLabel(next.minute))} ${esc(dollars(next.perHour))}/hr</p></article>`;
+  const thin = now.thin || next.thin ? "Thin. " : "";
+  const line = `${dollars(now.perHour)} this hour + ${dollars(next.perHour)} at ${clockLabel(next.minute)}`;
+  return `<article class="cell outing"><header><span>Next 2 hr</span><span>Est.</span></header><b>${sum}</b><p>${thin}${esc(line)}</p></article>`;
 }
 
-function earnCell(parts) {
-  const hours = payNow(parts);
+function earnCell(parts, hours) {
   const est = hours[0];
   if (!est?.ok) {
     return `<article class="cell earn"><header><span>Per hour</span><span>Est.</span></header><b>—</b><p>Too few dashes near this hour</p></article>`;
   }
   const value = dollars(est.perHour);
-  const label = `Estimated ${value} per hour, ${payBasis(est, parts)}`;
+  const lines = payLines(est, parts);
+  const label = `Estimated ${value} per hour, ${lines.usual}, ${lines.low}`;
   return `<details class="cell earn">
     <summary aria-label="${esc(label)}">
       <header><span>Per hour</span><span>Est.</span></header>
-      ${paySpark(hours)}
       <b>${value}<small>/hr</small></b>
-      <p>${esc(payBasis(est, parts))}</p>
+      <p>${esc(lines.usual)}</p>
+      <p>${esc(lines.low)}</p>
     </summary>
     <p>${esc(upcomingPayLine(hours))}</p>
     <p class="tiny">${esc(payNote(est, parts))}</p>
@@ -570,15 +554,16 @@ function cityHtml(cur) {
   const campusCard = dry
     ? `<details class="cell campus"><summary><header><span>Campus</span><button class="texty" type="button" data-action="dismiss-dry" data-id="${esc(dry.id)}">Hide</button></header>${campusBody}</summary><p>${esc(dry.title)}. ${esc(dry.reason)}</p></details>`
     : `<article class="cell campus"><header><span>Campus</span><span>Calendars</span></header>${campusBody}</article>`;
+  const hours = payNow(parts);
   const crowdBody = crowd.primary
     ? `<p class="tag">${esc(crowd.primary.tag)}</p><b>${esc(crowd.primary.word)}</b><p>${esc(crowd.primary.note)}</p>${crowd.secondary ? `<p class="tiny">${esc(crowd.secondary.short)}</p>` : ""}`
     : `<b>Quiet</b><p>No campus let-out or pro game in the next 36 hours</p>`;
   return `<section class="city" aria-label="University City right now">
     ${campusCard}
     <article class="cell light"><header><span>Daylight</span></header>${arcSvg(model)}<p class="arc-labels"><span>${esc(model.rise.hm)}</span><span>set ${esc(model.set.hm)}${esc(model.set.ap.toLowerCase())}</span></p></article>
-    ${twoHourCell(payNow(parts))}
+    ${earnCell(parts, hours)}
     <article class="cell crowd"><header><span>Out there</span></header>${crowdBody}</article>
-    ${earnCell(parts)}
+    ${twoHourCell(hours)}
     <article class="cell scooters"><header><span>Other scooters</span><span>Est.</span></header><b>${esc(compWord)}</b></article>
   </section>`;
 }
@@ -935,7 +920,8 @@ function payAt(iso) {
   const est = estimatePay(parts.dow, parts.hour * 60 + parts.minute, state.log.shifts);
   if (!est.ok) return "";
   const thin = est.thin ? ", thin sample" : "";
-  return `about ${dollars(est.perHour)} per hour estimate, ${dollars(est.low)} to ${dollars(est.high)}${thin}`;
+  const floor = Number.isFinite(est.floor) ? `, as low as ${dollars(est.floor)}` : "";
+  return `about ${dollars(est.perHour)} per hour estimate, usually ${dollars(est.low)} to ${dollars(est.high)}${floor}${thin}`;
 }
 
 function lookupPayLine(result) {
@@ -954,7 +940,7 @@ function lookupPayLine(result) {
     bits.push(`${formatTime(laterDate)} ${dollars(later.perHour)}/hr`);
   }
   const basis = now.ok
-    ? `${now.thin ? "Thin sample. " : ""}${dollars(now.low)}–${dollars(now.high)} from ${now.n} dashes.`
+    ? `${now.thin ? "Thin sample. " : ""}Usually ${dollars(now.low)}–${dollars(now.high)}, as low as ${dollars(now.floor)}, from ${now.n} dashes.`
     : "";
   return `<p>Estimate, dash time: ${esc(bits.join(" · "))}. ${esc(basis)}</p>`;
 }

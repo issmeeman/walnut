@@ -4,8 +4,14 @@ import { readFileSync } from "node:fs";
 import { dollars, estimatePay, historyCount, payHours } from "../js/earn.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
-test("the built-in history is the 93 dashes", () => {
-  assert.equal(historyCount(), 93);
+test("the built-in history is 95 dashes, including Dec 10", () => {
+  assert.equal(historyCount(), 95);
+  const combined = ((23 + 32.9) / (104 + 86)) * 60;
+  assert.ok(Math.abs(combined - 17.65) < 0.02, combined);
+  const morning = estimatePay(4, 8 * 60 + 33);
+  assert.equal(morning.dates.filter((date) => date === "2026-12-10").length, 2);
+  const early = (23 / 104) * 60;
+  assert.ok(Math.abs(morning.floor - early) < 0.05, morning.floor);
 });
 
 test("Thursday at 5:03 PM is near the 3–6 PM dash-time check", () => {
@@ -20,6 +26,19 @@ test("Thursday at 5:03 PM is near the 3–6 PM dash-time check", () => {
   assert.ok(est.sameDow >= 4, est.sameDow);
   assert.ok(est.dates.some((date) => date < "2026-11-09"));
   assert.ok(est.dates.some((date) => date >= "2026-11-09"));
+});
+
+test("a bad morning can land under the usual range", () => {
+  const morning = estimatePay(4, 8 * 60 + 30);
+  assert.equal(dollars(morning.perHour), "$30");
+  assert.equal(dollars(morning.low), "$23");
+  assert.equal(dollars(morning.high), "$34");
+  assert.equal(dollars(morning.floor), "$13");
+  assert.ok(morning.floor < morning.low);
+  const evening = estimatePay(4, 17 * 60 + 3);
+  assert.equal(dollars(evening.perHour), "$36");
+  assert.ok(evening.floor < evening.low);
+  assert.equal(evening.dates.includes("2026-12-10"), false);
 });
 
 test("the estimate moves through the day and the week", () => {
@@ -89,9 +108,13 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.doesNotMatch(app, /cell streets/);
   assert.doesNotMatch(app, /cell cvs/);
   assert.match(app, /Per hour/);
+  assert.match(app, /usually /);
+  assert.match(app, /as low as /);
+  assert.match(app, /this hour \+/);
+  assert.doesNotMatch(app, /payline/);
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v11/);
+  assert.match(sw, /walnut-shell-v12/);
   assert.match(sw, /js\/earn\.js/);
 });

@@ -2,7 +2,7 @@ import { clamp } from "./util.js";
 import { zonedParts } from "./time.js";
 
 /**
- * Dollars per hour of dash time, from Matthew's Oct 12–Dec 6, 2026 dashes.
+ * Dollars per hour of dash time, from Matthew's Oct 12–Dec 10, 2026 dashes.
  *
  * Each dash contributes pay / dash minutes. Dashes that started near the
  * clock time count more (Gaussian, 80 minutes). The same weekday counts more
@@ -113,6 +113,8 @@ const RAW = [
   ["2026-10-16", "17:10", 64.52, 86, 5],
   ["2026-10-17", "15:18", 55.45, 85, 6],
   ["2026-10-18", "16:30", 35.81, 64, 0],
+  ["2026-12-10", "08:33", 23, 104, 4],
+  ["2026-12-10", "10:18", 32.9, 86, 4],
 ];
 
 const SIGMA_MIN = 80;
@@ -232,6 +234,7 @@ export function estimatePay(dow, minute, shifts) {
       borrowed: false,
       outingPay: null,
       outingMin: null,
+      floor: null,
       dates: [],
     };
   }
@@ -249,11 +252,13 @@ export function estimatePay(dow, minute, shifts) {
   const low = p25 - widen * (p25 - p10);
   const high = p75 + widen * (p90 - p75);
   const sameDow = weighted.filter((row) => row.dow === targetDow).length;
+  const floor = Math.min(...weighted.map((row) => row.rate));
   return {
     ok: true,
     perHour,
     low,
     high,
+    floor,
     n: weighted.length,
     nEff,
     sameDow,
