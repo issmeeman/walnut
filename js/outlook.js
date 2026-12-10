@@ -43,10 +43,10 @@ export function sourceNote(current, learning = {}) {
   const rated = (learning.bucketN?.[bucket] || 0) >= 0.5;
   const paid = (learning.bucketPayN?.[bucket] || 0) >= 0.5;
   const seed = Boolean(learning.seedActive) && bucket === "4-lunch" && (learning.bucketN?.[bucket] || 0) < 1.5;
-  if (seed) return "A built-in note covers this Thursday lunch. DoorDash does not share live orders.";
-  if (rated) return `Your rating for this ${slot} is in the number. DoorDash still does not share live orders.`;
-  if (paid) return `Pay is logged for this ${slot}. DoorDash does not share live orders. A rating still moves this slot right away.`;
-  return `Nothing saved for this ${slot}. That does not throw the number out. DoorDash does not share live orders.`;
+  if (seed) return "A note from you covers this Thursday lunch. DoorDash doesn't share live orders.";
+  if (rated) return `You rated this ${slot} on this phone, and that rating is in the score. DoorDash doesn't share live orders.`;
+  if (paid) return `You've logged pay for this ${slot}. The score is still mostly the usual ${slot}, today's weather, and the calendar. A quick rating changes this hour right away. DoorDash doesn't share live orders.`;
+  return `You haven't rated this ${slot} on this phone. The score is still the usual ${slot}, today's weather, and the calendar. Worth using as a guide. DoorDash doesn't share live orders.`;
 }
 
 export function windowHonesty(result) {
@@ -57,7 +57,7 @@ export function windowHonesty(result) {
   if (result.calendarOnly) bits.push("No hourly weather this far out. This is the usual pattern plus the calendar.");
   else if (result.leadHours > 48) bits.push("The weather forecast gets less sure with time.");
   else bits.push("Hourly forecast weather is in this.");
-  bits.push("DoorDash does not share live orders.");
+  bits.push("DoorDash doesn't share live orders.");
   return bits.join(" ");
 }
 
@@ -205,8 +205,8 @@ export function goCall(current, hours, windows, now) {
     const slot = slotPhrase(current.parts);
     return {
       action: "optional",
-      title: current.score >= 60 ? "Usual strong hour." : current.score >= 45 ? "Usual hour for this time." : "Quieter usual hour.",
-      detail: `DoorDash does not share live orders, and there is no rating for this ${slot}. The number is the weekday pattern, today's weather, and the calendar. A missing rating does not make it a guess.`,
+      title: current.score >= 60 ? "Usually a strong hour." : current.score >= 45 ? "A normal hour for now." : "Quieter than a dinner rush.",
+      detail: `You haven't rated this ${slot}. It's still the usual ${slot}, today's weather, and the calendar. Worth using as a guide. DoorDash doesn't share live orders.`,
     };
   }
   return {

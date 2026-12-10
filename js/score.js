@@ -596,9 +596,9 @@ export function scoreAt(date, ctx) {
   if (unconfirmed.points) {
     rows.push({
       id: "unconfirmed",
-      label: "No rating for this slot",
+      label: "No rating yet",
       points: unconfirmed.points,
-      detail: "You have not rated this day and time. The weekday curve is held a little toward the middle so a bare pattern is not shown as a sure thing. Weather and the calendar still count. DoorDash does not share live orders.",
+      detail: "You haven't rated this day and time on this phone. Today's weather and the calendar are still in the score.",
     });
   }
   if (stretch.points) {
@@ -627,8 +627,8 @@ export function scoreAt(date, ctx) {
   if (unconfirmed.thin) {
     celebrate = false;
     const slot = `${day} ${daypartLabel(actual.parts.hour)}`;
-    why = `Usual ${slot}, plus today's weather and the calendar. No rating saved for this slot, and the number still counts.`;
-    kicker = "Public read.";
+    why = `You haven't rated this ${slot}. It's still the usual ${slot}, today's weather, and the calendar.`;
+    kicker = "Use this as a guide.";
   } else if (stretch.points && stretch.builtin) {
     why = "Built-in note from Thursday Dec 10, about 11:20 AM: this stretch was about 30. It counts until you log the slot yourself.";
   } else if (stretch.points) {

@@ -324,9 +324,8 @@ function renderNow() {
     <section class="panel">
       <h2 class="section-title">Where this comes from</h2>
       <div class="conf">
-        <p>Weekday pattern, live weather, and the calendar.</p>
         <p>${esc(sourceNote(cur, state.learning))}</p>
-        <p class="tiny">Checked on 93 dashes around here this fall. Higher scores tended to pay better per hour. One hour can still miss.</p>
+        <p class="tiny">On 93 dashes here this fall, higher scores tended to pay better per hour. One hour can still miss.</p>
         <p class="tiny">${esc(formatUpdated(state.clock))}</p>
       </div>
       ${badgeHtml()}

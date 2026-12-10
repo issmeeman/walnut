@@ -65,10 +65,11 @@ test("a bare Thursday lunch is not Good and does not say to head out", () => {
   assert.notEqual(scored.verdict, "Good");
   assert.equal(scored.unconfirmed, true);
   assert.doesNotMatch(scored.kicker, /worth heading out/i);
-  assert.match(scored.why, /still counts/);
-  assert.match(scored.why, /Thursday lunch/);
-  assert.doesNotMatch(scored.why, /bare guess/i);
-  assert.ok(scored.breakdown.some((row) => row.id === "unconfirmed" && /No rating for this slot/.test(row.label)));
+  assert.match(scored.why, /haven't rated this Thursday lunch/);
+  assert.match(scored.why, /usual Thursday lunch, today's weather, and the calendar/);
+  assert.equal(scored.kicker, "Use this as a guide.");
+  assert.doesNotMatch(scored.why, /throw the number|still counts|bare guess/i);
+  assert.ok(scored.breakdown.some((row) => row.id === "unconfirmed" && row.label === "No rating yet"));
   assert.ok(scored.breakdown.some((row) => row.id === "unconfirmed" && row.points < 0));
   const sum = scored.breakdown.reduce((s, row) => s + row.points, 0);
   assert.equal(sum, scored.score);
