@@ -8,9 +8,9 @@ import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
 import { fetchArchiveWeather, fetchLiveWeather, fetchScoreboard } from "./sources.js";
-import { HOME, esc, signed } from "./util.js";
+import { HOME, clamp, esc, signed } from "./util.js";
 import { exportPayload, loadLast, loadLog, loadPushRecord, mergeImport, saveLast, saveLog, savePushRecord } from "./storage.js";
-import { formatTime, formatUpdated, formatWhen, hourKey, zonedParts, zonedTimeToUtc } from "./time.js";
+import { DAY_NAMES, daypart, formatTime, formatUpdated, formatWhen, hourKey, zonedParts, zonedTimeToUtc } from "./time.js";
 import { REFRESH_STAMP, nextControllerState, refreshFeedback, requestAppUpdate } from "./update.js";
 import { sunTimes } from "./sun.js";
 
@@ -198,7 +198,7 @@ function recompute() {
     drawFavicon(score, state.outlook.current.visual);
     setBadge(score);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = THEME[state.outlook.current.visual] || "#15283f";
+    if (meta) meta.content = document.body.dataset.theme || THEME[state.outlook.current.visual] || "#15283f";
   } else {
     document.title = "Walnut";
   }
@@ -208,6 +208,7 @@ function paint() {
   const cur = state.outlook?.current;
   if (cur) {
     document.body.dataset.visual = cur.visual;
+    applySky(cur);
     if ((cur.visual === "fire" || cur.visual === "hot") && state.lastVisual !== cur.visual) {
       queueMicrotask(() => document.querySelector(".hero")?.classList.add("bursting"));
     }
@@ -277,33 +278,46 @@ function renderNow() {
   if (!cur) {
     const last = loadLast();
     root.innerHTML = last
-      ? `<section class="sky" aria-label="Saved score ${esc(String(last.score))}"><div class="score">${esc(String(last.score))}</div><div class="verdict">${esc(last.verdict || "")}</div><p class="cmp">Saved ${esc(formatWhen(new Date(last.at)))}</p></section>`
+      ? `<section class="vista" aria-label="Saved score ${esc(String(last.score))}"><div class="vista-copy"><div class="score">${esc(String(last.score))}</div><div class="verdict">${esc(last.verdict || "")}</div><p class="cmp">Saved ${esc(formatWhen(new Date(last.at)))}</p></div></section>`
       : `<p class="cmp">Loading the forecast…</p>`;
     return;
   }
   const hours = state.outlook.hours.slice(0, 12);
   const showPop = hours.some((h) => (h.wx?.pop || 0) >= 10 || h.wx?.rain || h.wx?.snow || h.wx?.ice);
   const go = state.outlook.go || {};
+  const parts = cur.parts || zonedParts(state.clock);
+  const when = `${DAY_NAMES[parts.dow] || ""} ${daypart(parts.hour) === "late" ? "late night" : daypart(parts.hour)}`.trim();
   root.innerHTML = `
-    <section class="sky" data-band="${esc(cur.band || "")}" data-visual="${esc(cur.visual || "")}" aria-label="Score ${cur.score} out of 100, ${esc(cur.verdict)}">
-      <div class="score">${cur.score}</div>
-      <div class="verdict">${esc(cur.verdict)}</div>
-      <p class="cmp">${esc(cur.comparison || "")}</p>
+    <section class="vista" data-band="${esc(cur.band || "")}" data-visual="${esc(cur.visual || "")}" aria-label="Score ${cur.score} out of 100, ${esc(cur.verdict)}">
+      <div class="vista-sky" aria-hidden="true">
+        <i class="orb"></i>
+        <i class="cloud a"></i>
+        <i class="cloud b"></i>
+        <svg class="skyline" viewBox="0 0 360 46" preserveAspectRatio="none"><path d="M0 46V28h18V16h16v12h14V8h22v18h16V14h18v16h24V10h20v18h22V6h18v20h28V12h16v14h22V18h24v12h18V20h22v8h18V46Z"/></svg>
+      </div>
+      <div class="vista-copy">
+        <p class="vista-kicker">${esc(when)} · University City</p>
+        <div class="score">${cur.score}</div>
+        <div class="verdict">${esc(cur.verdict)}</div>
+        <p class="cmp">${esc(cur.comparison || "")}</p>
+        <p class="scene-line">${esc(sceneLine(cur))}</p>
+      </div>
       ${wxRowHtml(cur.ride || {})}
     </section>
     ${go.title ? `<p class="call-strip ${esc(go.action || "")}">${esc(go.title)}</p>` : ""}
-    ${dryHtml()}
+    ${cityHtml(cur)}
     ${cvsHtml(cur)}
-    ${flagHtml(state.outlook.headsUps)}
     <section class="block">
-      <h2>Next hours</h2>
-      <div class="chart mini">${hours.map((h) => barHtml(h, { weather: true, pop: showPop })).join("")}</div>
+      <header class="curve-head">
+        <h2>Next hours</h2>
+        ${bestPill()}
+      </header>
+      ${curveChart(hours, { weather: true, pop: showPop, id: "curve-now" })}
     </section>
     <section class="block">
       <h2>Coming days</h2>
       <div class="dayrow">${(state.outlook.days || []).slice(0, 5).map((d) => dayPill(d)).join("")}</div>
     </section>
-    <div class="tiles">${glanceTiles(cur)}</div>
     ${pulseHtml(cur)}
     <details class="fold">
       <summary>What went into ${cur.score}</summary>
@@ -318,6 +332,227 @@ function renderNow() {
       ${badgeHtml()}
     </details>
   `;
+}
+
+const SKY_THEME = { night: "#070b16", dawn: "#2a2444", day: "#1a4f86", golden: "#3a4038", dusk: "#241c28" };
+
+function applySky(cur) {
+  const model = daylightModel();
+  const phase = skyPhase(model);
+  const wx = skyWeather(cur?.wx);
+  document.body.dataset.sky = phase;
+  document.body.dataset.wx = wx;
+  document.body.dataset.theme = SKY_THEME[phase] || "#15283f";
+  const x = 8 + model.frac * 78;
+  const y = phase === "night" ? 16 : 40 - Math.sin(Math.min(1, Math.max(0, model.frac)) * Math.PI) * 26;
+  document.documentElement.style.setProperty("--sun-x", `${x}%`);
+  document.documentElement.style.setProperty("--sun-y", `${y}%`);
+}
+
+function daylightModel() {
+  const sun = todaySun();
+  const rise = sun.sunrise ? sun.sunrise.getTime() : null;
+  const set = sun.sunset ? sun.sunset.getTime() : null;
+  const now = state.clock.getTime();
+  const frac = rise != null && set != null && set > rise ? clamp((now - rise) / (set - rise), 0, 1) : 0.5;
+  const u = 1 - frac;
+  const x = u * u * 14 + 2 * u * frac * 60 + frac * frac * 106;
+  const y = u * u * 50 + 2 * u * frac * 6 + frac * frac * 50;
+  return { frac, x, y, rise: splitClock(sun.sunrise), set: splitClock(sun.sunset), before: rise != null && now < rise, after: set != null && now > set };
+}
+
+function skyPhase(model) {
+  const sun = todaySun();
+  const now = state.clock.getTime();
+  if (sun.sunrise && now < sun.sunrise.getTime()) {
+    return sun.sunrise.getTime() - now < 50 * 60000 ? "dawn" : "night";
+  }
+  if (sun.sunset && now > sun.sunset.getTime()) {
+    return now - sun.sunset.getTime() < 45 * 60000 ? "dusk" : "night";
+  }
+  if (model.frac < 0.16) return "dawn";
+  if (model.frac < 0.62) return "day";
+  if (model.frac < 0.9) return "golden";
+  return "dusk";
+}
+
+function skyWeather(wx) {
+  if (!wx) return "clear";
+  if (wx.snow || wx.ice || (wx.snowIn || 0) > 0) return "snow";
+  if (wx.rain || (wx.pop || 0) >= 45) return "rain";
+  if ((wx.pop || 0) >= 18 || /cloud|overcast|fog/i.test(wx.text || "")) return "cloud";
+  return "clear";
+}
+
+function arcSvg(model) {
+  return `<svg class="arc" viewBox="0 0 120 58" aria-hidden="true"><path d="M14 50 Q60 6 106 50" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="3" stroke-linecap="round"/><circle cx="${model.x.toFixed(1)}" cy="${model.y.toFixed(1)}" r="5" fill="#ffe7c2" stroke="#fff6e8" stroke-width="1.2"/></svg>`;
+}
+
+function sceneLine(cur) {
+  const campus = campusGlance(cur);
+  const sun = daylightModel();
+  const bits = [];
+  if (campus.sub && campus.sub !== "No term dates") bits.push(campus.sub);
+  if (sun.set.hm !== "—") bits.push(`sunset ${sun.set.hm}${sun.set.ap ? sun.set.ap[0].toLowerCase() : ""}`);
+  const crowd = nextCrowd();
+  if (crowd.primary) bits.push(crowd.primary.short);
+  return bits.slice(0, 3).join(" · ");
+}
+
+function schoolWord(period) {
+  if (!period?.label && !period?.kind) return "—";
+  const raw = String(period.label || period.kind).replace(/^(fall|spring|winter|summer) /, "");
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+function closureOpen(c, t) {
+  const start = c.start ? Date.parse(c.start) : -Infinity;
+  const end = c.end ? Date.parse(c.end) : Infinity;
+  if (Number.isFinite(start) && t < start) return false;
+  if (Number.isFinite(end) && t > end) return false;
+  return true;
+}
+
+function whenShort(date) {
+  const when = new Date(date);
+  const p = zonedParts(when);
+  const today = zonedParts(state.clock);
+  const clock = shortClock(when);
+  if (p.isoDate === today.isoDate) return clock;
+  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][p.dow]} ${clock}`;
+}
+
+function shortStreet(street) {
+  return String(street || "Street")
+    .replace(/^\d+\s+block of\s+/i, "")
+    .replace(/\bST\b/g, "St")
+    .replace(/\bAVE\b/g, "Ave");
+}
+
+function activeClosures() {
+  if (!state.snapshot) return null;
+  const t = state.clock.getTime();
+  return (state.snapshot.closures || [])
+    .filter((c) => closureOpen(c, t) && Number.isFinite(c.distanceMi))
+    .sort((a, b) => a.distanceMi - b.distanceMi);
+}
+
+function teamName(league) {
+  return { nhl: "Flyers", nfl: "Eagles", nba: "Sixers", mlb: "Phillies" }[league] || "Philly";
+}
+
+function nextCrowd() {
+  const now = state.clock.getTime();
+  const horizon = now + 36 * 3600000;
+  const events = (state.snapshot?.events || [])
+    .filter((e) => !e.allDay && Date.parse(e.end || e.start) > now - 3600000 && Date.parse(e.start) < horizon)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const games = (state.games || state.snapshot?.games || [])
+    .filter((g) => Date.parse(g.end || g.start) > now - 3600000 && Date.parse(g.start) < horizon)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const event = events[0];
+  const game = games[0];
+  const eventBit = event
+    ? {
+        word: event.venue || "Campus",
+        note: `${String(event.title).replace(/^University of Pennsylvania\s+/i, "")} · ${whenShort(event.start)}`,
+        short: `${(event.venue || "Campus").replace(/^The /, "")} ${whenShort(event.start)}`,
+        tag: "Campus",
+      }
+    : null;
+  const gameBit = game
+    ? {
+        word: teamName(game.league),
+        note: `${game.phiHome ? "Home" : "Away"} ${whenShort(game.start)} · citywide`,
+        short: `${teamName(game.league)} ${game.phiHome ? "home" : "away"} ${whenShort(game.start)}`,
+        tag: "Pro",
+      }
+    : null;
+  let primary = null;
+  let secondary = null;
+  if (eventBit && gameBit) {
+    const eventFirst = Date.parse(event.start) <= Date.parse(game.start);
+    primary = eventFirst ? eventBit : gameBit;
+    secondary = eventFirst ? gameBit : eventBit;
+  } else {
+    primary = eventBit || gameBit;
+  }
+  return { primary, secondary };
+}
+
+function dayMark(hour, minute = 0) {
+  return clamp((hour + minute / 60 - 6) / 16, 0, 1) * 100;
+}
+
+function cityHtml(cur) {
+  const campus = campusGlance(cur);
+  const dry = currentDry();
+  const model = daylightModel();
+  const closures = activeClosures();
+  const nearest = (closures || []).slice(0, 3);
+  const crowd = nextCrowd();
+  const cvs = cvsGlance();
+  const comp = cur.scaled?.competition || 0;
+  const compWord = comp > 0 ? "Thinner" : comp < 0 ? "Thicker" : "Usual";
+  const compNote = comp > 0 ? "Fewer scooters likely out" : comp < 0 ? "More scooters usually out" : "Normal hour for other scooters";
+  const light = state.outlook.underserved?.[0];
+  const parts = cur.parts || zonedParts(state.clock);
+  const nowMark = dayMark(parts.hour, parts.minute);
+  const cvsLeft = dayMark(9, 0);
+  const cvsWidth = Math.max(2.2, dayMark(9, 50) - cvsLeft);
+  const inCvs = Boolean(cur.cvs?.active);
+  const breakFill = dry ? (dry.during ? 100 : clamp(((14 - dry.until) / 14) * 100, 6, 100)) : 0;
+  const campusBody = `
+    <div class="schools">
+      <div class="school penn"><b>Penn</b><em>${esc(schoolWord(cur.penn))}</em></div>
+      <div class="school drexel"><b>Drexel</b><em>${esc(schoolWord(cur.drexel))}</em></div>
+    </div>
+    ${dry ? `<div class="breakbar" title="Campus calendar"><i style="width:${breakFill.toFixed(0)}%"></i></div><p>${dry.during ? `${dry.left}d left` : `${dry.until}d to`} ${esc(shortDryTitle(dry))}</p>` : `<p>${esc(campus.sub)}</p>`}`;
+  const campusCard = dry
+    ? `<details class="cell campus"><summary><header><span>Campus</span><button class="texty" type="button" data-action="dismiss-dry" data-id="${esc(dry.id)}">Hide</button></header>${campusBody}</summary><p>${esc(dry.title)}. ${esc(dry.reason)}</p></details>`
+    : `<article class="cell campus"><header><span>Campus</span><span>Calendars</span></header>${campusBody}</article>`;
+  const streetBody = closures == null
+    ? `<b>—</b><p>Closure list hasn’t loaded</p>`
+    : `<b>${closures.length}</b><div class="dists">${nearest.map((c) => `<div class="dist"><span>${esc(shortStreet(c.street))} · ${c.distanceMi} mi${c.full ? " · full" : ""}</span><span class="track"><i style="width:${Math.max(12, (1 - Math.min(c.distanceMi, 2) / 2) * 100).toFixed(0)}%"></i></span></div>`).join("") || `<p>None in 2 miles</p>`}</div>`;
+  const crowdBody = crowd.primary
+    ? `<p class="tag">${esc(crowd.primary.tag)}</p><b>${esc(crowd.primary.word)}</b><p>${esc(crowd.primary.note)}</p>${crowd.secondary ? `<p class="tiny">${esc(crowd.secondary.short)}</p>` : ""}`
+    : `<b>Quiet</b><p>No campus let-out or pro game in the next 36 hours</p>`;
+  return `<section class="city" aria-label="University City right now">
+    ${campusCard}
+    <article class="cell light"><header><span>Daylight</span></header>${arcSvg(model)}<p class="arc-labels"><span>${esc(model.rise.hm)}</span><span>set ${esc(model.set.hm)}${esc(model.set.ap.toLowerCase())}</span></p></article>
+    <article class="cell streets"><header><span>Streets</span><span>2 mi</span></header>${streetBody}</article>
+    <article class="cell crowd"><header><span>Out there</span></header>${crowdBody}</article>
+    <article class="cell cvs"><header><span>CVS</span><span>Est.</span></header><div class="dayline" aria-hidden="true"><i class="cvs-window" style="left:${cvsLeft.toFixed(1)}%;width:${cvsWidth.toFixed(1)}%"></i><i class="nowpin" style="left:${nowMark.toFixed(1)}%"></i></div><b>${esc(cvs.money)}</b><p>${inCvs ? "In the window" : "9:00–9:50 · not this hour"} · ${esc(cvsPayLabel())}</p></article>
+    <article class="cell scooters"><header><span>Scooters</span><span>Est.</span></header><b>${esc(compWord)}</b><p>${esc(compNote)}</p>${light ? `<p class="tiny">Lighter ${esc(light.label)} · est.</p>` : `<p class="tiny">Not the Dasher map</p>`}</article>
+  </section>`;
+}
+
+function bestPill() {
+  const best = state.outlook.windows?.[0];
+  if (!best) return "";
+  return `<button type="button" class="best-pill" data-action="bar" data-iso="${esc(best.start)}" data-band="${esc(best.band || "")}">Best ${best.avg} · ${esc(best.label)}</button>`;
+}
+
+function curveChart(hours, opts) {
+  const col = opts.weather ? 50 : 46;
+  const track = opts.weather ? 62 : 64;
+  const w = Math.max(1, hours.length) * col;
+  const coords = hours.map((h, i) => {
+    const x = i * col + col / 2;
+    const y = track - Math.max(4, Math.min(track, (h.score / 100) * track));
+    return [x, y];
+  });
+  const line = coords.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("");
+  const area = `${line} L${(w - col / 2).toFixed(1)},${track} L${(col / 2).toFixed(1)},${track} Z`;
+  const id = opts.id || "curve-fill";
+  return `<div class="chart-scroll"><div class="chart-inner" style="width:${w}px">
+    <svg class="curve-svg" viewBox="0 0 ${w} ${track}" width="${w}" height="${track}" aria-hidden="true">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(255,214,160,0.42)"/><stop offset="100%" stop-color="rgba(255,214,160,0)"/></linearGradient></defs>
+      <path d="${area}" fill="url(#${id})"/>
+      <path d="${line}" fill="none" stroke="rgba(255,236,210,0.95)" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+    <div class="chart${opts.weather ? " mini" : ""}">${hours.map((h) => barHtml(h, opts)).join("")}</div>
+  </div></div>`;
 }
 
 function todaySun() {
@@ -441,7 +676,7 @@ function tile(kicker, value, sub, { view = "", band = "", iso = "" } = {}) {
 function dayPill(d) {
   const name = (d.label || "").split(",")[0];
   const when = shortClock(new Date(d.at));
-  return `<button type="button" class="daypill" data-action="bar" data-iso="${esc(d.at)}" data-band="${esc(d.band || "")}"><span>${esc(name)}</span><b>${d.peak}</b><em>${esc(when)}</em></button>`;
+  return `<button type="button" class="daypill" data-action="bar" data-iso="${esc(d.at)}" data-band="${esc(d.band || "")}"><span>${esc(name)}</span><i style="--h:${Number(d.peak) || 0}"></i><b>${d.peak}</b><em>${esc(when)}</em></button>`;
 }
 
 function flagHtml(items) {
@@ -582,7 +817,7 @@ function renderHours() {
     ${result ? lookupHtml(result) : ""}
     <section class="block">
       <h2>48 hours</h2>
-      <div class="chart" id="hour-chart">${state.outlook.hours.slice(0, 48).map((h) => barHtml(h)).join("")}</div>
+      ${curveChart(state.outlook.hours.slice(0, 48), { id: "curve-hours" })}
     </section>
     <section class="block">
       <h2>Best blocks</h2>
@@ -688,9 +923,13 @@ function renderScooter() {
   const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
   const windSub = gusty ? `gust ${gustN}` : "wind";
   root.innerHTML = `
-    <section class="sky" data-visual="${esc(cur.visual || "")}">
-      <div class="safety-word">${esc(safetyWord(cur.safety.level))}</div>
-      <p class="cmp">${esc(cur.safety.label || "")}</p>
+    <section class="vista slim" data-visual="${esc(cur.visual || "")}">
+      <div class="vista-sky" aria-hidden="true"><i class="orb"></i><svg class="skyline" viewBox="0 0 360 46" preserveAspectRatio="none"><path d="M0 46V28h18V16h16v12h14V8h22v18h16V14h18v16h24V10h20v18h22V6h18v20h28V12h16v14h22V18h24v12h18V20h22v8h18V46Z"/></svg></div>
+      <div class="vista-copy">
+        <div class="safety-word">${esc(safetyWord(cur.safety.level))}</div>
+        <p class="cmp">${esc(cur.safety.label || "")}</p>
+        ${arcSvg(daylightModel())}
+      </div>
     </section>
     <div class="wx-row">
       <div><b>${ride.tempF == null ? "—" : Math.round(ride.tempF) + "°"}</b><span>temp</span></div>

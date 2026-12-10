@@ -6,7 +6,7 @@ The score is an **estimate from public proxies**. DoorDash does not publish live
 
 ## What you see
 
-- **Now.** A large score and band, like a weather app. Under it: temperature, wind, rain chance, and sunset; the next hours with a score on every bar; coming days; and tiles for the best window, CVS, campus, the ride, rain, and pace. The go / wait / sit-it-out line is one sentence. Factor chips, source notes, and longer explanations open with a tap.
+- **Now.** A dusk-to-dawn sky behind a large score, then a bird’s-eye of University City: campus calendars, the daylight arc, street closures within 2 miles, the next campus event or pro game, the CVS window, and an estimate of other scooters. Next hours are a curve with a score on every bar. Longer notes open with a tap.
 - **Hours.** The next 48 hours, each bar labeled with its score, the best blocks, coming days, and a window lookup (a date and a start and end, or tap an hour). Calendar, headlines, and lighter-competition notes open with a tap.
 - **Scooter.** Ride call, temperature, feels-like, wind, air quality, sunset and sunrise, range, and closures. Demand stays on Now.
 - **Log.** Start, end, optional earnings, optional order count, and your own 0–100. Edit, delete, export, and import. The log stays on the phone.

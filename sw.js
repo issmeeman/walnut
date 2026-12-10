@@ -1,4 +1,4 @@
-const SHELL = "walnut-shell-v7";
+const SHELL = "walnut-shell-v8";
 const PREFS_CACHE = "walnut-prefs";
 
 function scopeUrl(path) {
