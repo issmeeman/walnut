@@ -1,4 +1,4 @@
-const SHELL = "walnut-shell-v2";
+const SHELL = "walnut-shell-v3";
 
 function scopeUrl(path) {
   return new URL(path, self.registration.scope);
@@ -22,6 +22,8 @@ const PRECACHE = [
   "./js/score.js",
   "./js/outlook.js",
   "./js/learn.js",
+  "./js/seeds.js",
+  "./js/pulse.js",
   "./js/time.js",
   "./js/sun.js",
   "./js/util.js",

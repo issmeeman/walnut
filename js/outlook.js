@@ -14,18 +14,20 @@ export function leadFactor(hours) {
   return 0.32;
 }
 
-export function baseConfidence(ctx) {
-  const n = ctx?.shiftsN || 0;
-  let c = 0.33 + 0.38 * (1 - Math.exp(-n / 10));
-  if (ctx?.weatherLive === false) c -= 0.08;
-  if (ctx?.snapshotStale) c -= 0.05;
-  return clamp(c, 0.18, 0.82);
+export function baseConfidence(ctx, bucket) {
+  const n = ctx?.learning?.n ?? ctx?.shiftsN ?? 0;
+  const bucketN = bucket ? ctx?.learning?.bucketN?.[bucket] || 0 : 0;
+  // Live weather is not live orders. A rating in this slot is the evidence that counts.
+  let c = 0.12 + 0.3 * (1 - Math.exp(-bucketN / 2)) + 0.32 * (1 - Math.exp(-n / 14));
+  if (ctx?.weatherLive === false) c -= 0.03;
+  if (ctx?.snapshotStale) c -= 0.04;
+  return clamp(c, 0.1, 0.78);
 }
 
-export function confidenceFor(ctx, leadHours, weatherMissing) {
-  let c = baseConfidence(ctx) * leadFactor(leadHours);
+export function confidenceFor(ctx, leadHours, weatherMissing, bucket) {
+  let c = baseConfidence(ctx, bucket) * leadFactor(leadHours);
   if (weatherMissing) c *= 0.72;
-  return clamp(c, 0.1, 0.85);
+  return clamp(c, 0.08, 0.78);
 }
 
 export function uncertaintyPoints(leadHours, weatherMissing) {
@@ -47,7 +49,7 @@ export function buildOutlook(now, ctx, hoursAhead = 24 * 7) {
     const result = scoreAt(i === 0 ? now : t, context);
     const lead = i;
     result.leadHours = lead;
-    result.confidence = confidenceFor(context, lead, result.weatherMissing);
+    result.confidence = confidenceFor(context, lead, result.weatherMissing, result.bucket);
     result.uncertainty = uncertaintyPoints(lead, result.weatherMissing);
     hours.push(result);
   }
@@ -127,13 +129,13 @@ export function goCall(current, hours, windows, now) {
       detail: `${current.safety.label} ${stopDetail}`.trim(),
     };
   }
-  if (current.score >= 83) {
+  if (!current.unconfirmed && current.score >= 83) {
     return { action: "go", title: "Go. This is the window.", detail: stopDetail || "Stay out while it holds." };
   }
-  if (current.score >= 68) {
+  if (!current.unconfirmed && current.score >= 68) {
     return { action: "go", title: "Good time to be online.", detail: stopDetail || "Dinner-type demand is here." };
   }
-  if (current.score >= 55 && (current.scaled?.competition || 0) >= 4) {
+  if (!current.unconfirmed && current.score >= 55 && (current.scaled?.competition || 0) >= 4) {
     return {
       action: "go",
       title: "Fewer people are likely out.",
@@ -159,6 +161,13 @@ export function goCall(current, hours, windows, now) {
       action: "skip",
       title: "Sit this one out.",
       detail: later ? `Next decent block looks like ${later.label}.` : "Nothing strong is on the board yet.",
+    };
+  }
+  if (current.unconfirmed) {
+    return {
+      action: "optional",
+      title: current.score >= 60 ? "The usual rush shape, not a live read." : "Only if you're already out.",
+      detail: "No order volume, and no rating for this slot. The number is the weekday pattern.",
     };
   }
   return {
@@ -300,7 +309,7 @@ function dayPeaks(hours, now, ctx) {
       at: best.at,
       hourLabel: formatTime(new Date(best.at)),
       band: bandFor(best.score),
-      confidence: confidenceFor(ctx, best.leadHours, missing > 0.5),
+      confidence: confidenceFor(ctx, best.leadHours, missing > 0.5, best.bucket),
       calendarOnly: missing > 0.5,
     });
   }
@@ -369,7 +378,7 @@ export function scoreWindow(start, end, ctx) {
     breakdown,
     why: mid.why,
     comparison: mid.comparison,
-    confidence: confidenceFor(ctx, passed ? 0 : leadHours, weatherMissing),
+    confidence: confidenceFor(ctx, passed ? 0 : leadHours, weatherMissing, mid.bucket),
     uncertainty: uncertaintyPoints(passed ? 0 : leadHours, weatherMissing),
     leadHours: passed ? 0 : leadHours,
     weatherMissing,

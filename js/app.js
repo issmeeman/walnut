@@ -1,8 +1,10 @@
 import { academic } from "./academic.js";
 import { applyScoreboard } from "./events.js";
-import { deriveLearning, explainLearning, realizedFromShift } from "./learn.js";
+import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow } from "./outlook.js";
+import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
+import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
 import { fetchArchiveWeather, fetchLiveWeather, fetchScoreboard } from "./sources.js";
 import { HOME, esc, signed } from "./util.js";
 import { exportPayload, loadLast, loadLog, loadPushRecord, mergeImport, saveLast, saveLog, savePushRecord } from "./storage.js";
@@ -130,9 +132,36 @@ function mergedWeather() {
   return hours;
 }
 
+function learningFrom(weatherHours) {
+  const bare = {
+    now: state.clock,
+    academic,
+    events: state.snapshot?.events || [],
+    games: state.games || state.snapshot?.games || [],
+    holidays: state.snapshot?.holidays || [],
+    headlines: state.snapshot?.headlines || [],
+    closures: state.snapshot?.closures || [],
+    alerts: state.weather?.alerts || state.snapshot?.alerts || [],
+    aqi: state.weather?.aqi ?? state.snapshot?.aqi ?? null,
+    learning: EMPTY_LEARNING,
+    usualRangeMi: Number(state.log.settings?.usualRangeMi) || 18,
+    weatherHours,
+  };
+  const builtins = SEED_OBSERVATIONS.map((seed) => {
+    const hours = weatherForSeed(seed, weatherHours);
+    const scored = scoreAt(new Date(seed.at), { ...bare, weatherHours: hours, learning: EMPTY_LEARNING });
+    return builtinRecord(seed, scored);
+  });
+  const assembled = assembleLearningShifts(learnable(state.log.shifts), learnable(state.log.pulses), builtins);
+  const learning = deriveLearning(assembled.rows);
+  learning.seedActive = assembled.seedActive;
+  learning.stretches = stretchesFrom(assembled.rows);
+  return learning;
+}
+
 function currentContext() {
-  state.learning = deriveLearning(learnable(state.log.shifts));
   const hours = mergedWeather();
+  state.learning = learningFrom(hours);
   return baseContext(state.clock, hours);
 }
 
@@ -158,13 +187,13 @@ function recompute() {
       comparison: state.outlook.current.comparison,
     });
     const score = state.outlook.current.score;
-    document.title = `${score} ${state.outlook.current.verdict} · Walnut`;
+    document.title = "Walnut";
     drawFavicon(score, state.outlook.current.visual);
     setBadge(score);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = THEME[state.outlook.current.visual] || "#100c09";
   } else {
-    document.title = `${state.outlook.current.score} ${state.outlook.current.verdict} · Walnut`;
+    document.title = "Walnut";
   }
 }
 
@@ -262,6 +291,7 @@ function renderNow() {
     </div>
     <p class="kicker">${esc(cur.kicker)}</p>
     <p class="why">${esc(cur.why)}</p>
+    ${pulseHtml(cur)}
     <div class="pill"><span>${esc(cur.comparison)}</span></div>
     <div class="banner ${esc(state.outlook.go.action)}">
       <h2>${esc(state.outlook.go.title)}</h2>
@@ -273,11 +303,51 @@ function renderNow() {
     <div class="conf">
       <div class="conf-row"><span>Confidence ${conf}%</span><span>${esc(formatUpdated(state.clock))}</span></div>
       <div class="conf-bar"><span style="width:${conf}%"></span></div>
+      <p class="tiny">${esc(confidenceNote(cur))}</p>
     </div>
+    ${badgeHtml()}
     <h2 class="section-title">What went into this</h2>
     <div class="factors">${cur.breakdown.map(factorHtml).join("")}</div>
     <p class="fine">An estimate from public weather, calendars, and schedules. Not DoorDash’s own demand. Checked every minute. Weather is polled about every 2 minutes.</p>
   `;
+}
+
+function pulseHtml(cur) {
+  const current = activePulse(cur);
+  const buttons = PULSE_CHOICES.map((choice) => {
+    const on = current?.choice === choice.id;
+    return `<button type="button" class="pulse-btn${on ? " on" : ""}" data-action="pulse" data-choice="${choice.id}" aria-pressed="${on ? "true" : "false"}">${choice.label}</button>`;
+  }).join("");
+  const saved = current
+    ? `<p class="tiny">Saved ${esc(current.label || "")} · ${Math.round(current.userScore)} for this ${(cur.bucket || "").split("-")[1] || "slot"}.</p>`
+    : `<p class="tiny">One tap. Saved on this phone, and this stretch moves.</p>`;
+  return `<section class="pulse" aria-label="How is it right now">
+    <h2>How is it right now?</h2>
+    <div class="pulse-row">${buttons}</div>
+    ${saved}
+  </section>`;
+}
+
+function activePulse(cur) {
+  const matches = (state.log.pulses || []).filter((p) => p.isoDate === cur.parts.isoDate && p.bucket === cur.bucket);
+  matches.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return matches[0] || null;
+}
+
+function confidenceNote(cur) {
+  const bucketN = state.learning?.bucketN?.[cur.bucket] || 0;
+  if (state.learning?.seedActive && cur.bucket === "4-lunch" && bucketN < 1.5) {
+    return "Built-in note for this slot. Still no live DoorDash orders.";
+  }
+  if (bucketN >= 0.5) return "A rating covers this slot. Still no live DoorDash orders.";
+  return "No live orders, and nothing saved for this slot.";
+}
+
+function badgeHtml() {
+  if (typeof navigator === "undefined" || !("setAppBadge" in navigator) || typeof Notification === "undefined") return "";
+  if (Notification.permission === "granted") return "";
+  if (Notification.permission === "denied") return `<p class="fine">The icon badge is off in Settings.</p>`;
+  return `<button class="ghost badge-btn" type="button" data-action="badge">Show the score on the icon</button>`;
 }
 
 function headsHtml(items) {
@@ -451,8 +521,10 @@ function renderLog() {
       <button class="primary" type="button" data-action="save-shift">${state.editing ? "Update shift" : "Save shift"}</button>
       ${state.editing ? `<button class="ghost" type="button" data-action="cancel-edit">Cancel</button>` : ""}
     </form>
+    ${seedHtml()}
+    ${pulseListHtml()}
     <h2 class="section-title">Shifts</h2>
-    ${shifts.length ? shifts.map(shiftHtml).join("") : `<p class="why">No shifts yet. After a dash, log what you made and the score starts learning your corner.</p>`}
+    ${shifts.length ? shifts.map(shiftHtml).join("") : `<p class="why">No shifts yet. After a dash, log what you made, or rate the hour from Now.</p>`}
     <h2 class="section-title">What it learned</h2>
     <article class="card">${lines.map((l) => `<p>${esc(l)}</p>`).join("")}</article>
     ${alertsHtml()}
@@ -482,6 +554,28 @@ function shiftHtml(s) {
         ? `<button class="ghost" type="button" data-action="confirm-delete" data-id="${esc(s.id)}">Delete</button>`
         : `<button class="ghost" type="button" data-action="ask-delete" data-id="${esc(s.id)}">Remove</button>`}
     </div>
+  </article>`;
+}
+
+function seedHtml() {
+  const active = Boolean(state.learning?.seedActive);
+  const body = active
+    ? "In the score. Thursday Dec 10, 2026, about 11:20 AM ET, rated about 30 while out dashing. The model had said 66. This is not one of your saved shifts. A shift or a quick rating for that Thursday lunch replaces it."
+    : "Set aside. You already logged that Thursday lunch, so your number is the one in the score. The note stays here and does not overwrite what you saved.";
+  return `<article class="note"><strong>Built-in note</strong><p>${body}</p></article>`;
+}
+
+function pulseListHtml() {
+  const pulses = [...(state.log.pulses || [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  if (!pulses.length) return "";
+  return `<h2 class="section-title">Quick ratings</h2>${pulses.map(pulseRow).join("")}`;
+}
+
+function pulseRow(p) {
+  return `<article class="shift">
+    <header><strong>${esc(formatWhen(new Date(p.at)))}</strong><span>${esc(p.label || "")}</span></header>
+    <p>You said ${Math.round(p.userScore)} · quick check</p>
+    <div class="row"><button class="ghost" type="button" data-action="delete-pulse" data-id="${esc(p.id)}">Remove</button></div>
   </article>`;
 }
 
@@ -695,6 +789,42 @@ function finishTrace(times, ctx) {
   const score = Math.round(scored.reduce((s, row) => s + row.score, 0) / scored.length);
   const mid = scored[Math.floor(scored.length / 2)];
   return { components, structural, score, bucket: mid.bucket };
+}
+
+function savePulse(choiceId) {
+  const choice = pulseChoice(choiceId);
+  if (!choice) return;
+  const weatherHours = demo ? demoContext().ctx.weatherHours : mergedWeather();
+  const base = demo ? demoContext().ctx : currentContext();
+  const scored = scoreAt(state.clock, { ...base, weatherHours, learning: EMPTY_LEARNING });
+  const pulse = {
+    id: crypto.randomUUID(),
+    at: state.clock.toISOString(),
+    isoDate: scored.parts.isoDate,
+    userScore: choice.score,
+    choice: choice.id,
+    label: choice.label,
+    bucket: scored.bucket,
+    components: scored.components,
+    structural: scored.structural,
+    realized: choice.score,
+    weight: 1,
+    kind: "pulse",
+  };
+  state.log.pulses = [...(state.log.pulses || []), pulse];
+  saveLog(state.log);
+  recompute();
+}
+
+async function enableBadge() {
+  if (typeof Notification === "undefined") return;
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm === "granted" && state.outlook) await setBadge(state.outlook.current.score);
+  } catch {
+    /* the badge needs a gesture and, on iOS, an installed app */
+  }
+  renderNow();
 }
 
 function readForm() {
@@ -959,6 +1089,14 @@ function bind() {
       runLookup();
     } else if (action === "save-shift") {
       await saveShift();
+    } else if (action === "pulse") {
+      savePulse(el.dataset.choice);
+    } else if (action === "delete-pulse") {
+      state.log.pulses = (state.log.pulses || []).filter((p) => p.id !== el.dataset.id);
+      saveLog(state.log);
+      recompute();
+    } else if (action === "badge") {
+      await enableBadge();
     } else if (action === "edit-shift") {
       const shift = state.log.shifts.find((s) => s.id === el.dataset.id);
       if (!shift) return;
@@ -1046,6 +1184,9 @@ async function boot() {
   await Promise.allSettled([loadSnapshot().catch(() => { state.snapshot = null; }), loadWeather()]);
   await refreshBoards().catch(() => {});
   recompute();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.outlook) setBadge(state.outlook.current.score);
+  });
   setInterval(() => {
     state.clock = new Date();
     recompute();

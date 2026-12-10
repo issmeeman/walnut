@@ -20,7 +20,7 @@ test("no shifts leaves the defaults alone", () => {
   assert.match(text, /Nothing in the log/);
 });
 
-test("one wild shift barely moves the weather scale", () => {
+test("one wild shift moves its slot and barely moves the weather scale", () => {
   const learned = deriveLearning([
     shift({
       components: { baseline: 50, weather: 10 },
@@ -30,7 +30,8 @@ test("one wild shift barely moves the weather scale", () => {
   ]);
   const scale = learned.factorScale.weather;
   assert.ok(Math.abs(scale - 1) < 0.08, `scale ${scale}`);
-  assert.ok(Math.abs(learned.bucketBias["5-dinner"] || 0) < 3);
+  assert.ok((learned.bucketBias["5-dinner"] || 0) > 15, JSON.stringify(learned.bucketBias));
+  assert.ok(Math.abs(learned.globalOffset) < 8);
 });
 
 test("repeated rainy misses turn the weather weight down", () => {
