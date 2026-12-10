@@ -3,7 +3,7 @@ import { cvsAssessment } from "./cvs.js";
 import { applyLearning, EMPTY_LEARNING, stretchAdjust } from "./learn.js";
 import { HOME, clamp, finite } from "./util.js";
 import { bucketKey, DAY_NAMES, zonedParts } from "./time.js";
-import { ridingFeelsLike } from "./sun.js";
+import { ridingFeelsLike, sunTimes } from "./sun.js";
 
 const SHAPE = [
   26, 16, 9, 6, 6, 10,
@@ -333,7 +333,7 @@ export function proPoints(games, date) {
 
 const SAFETY_RANK = { unknown: 0, good: 0, caution: 1, poor: 2, stop: 3 };
 
-export function safetyFor(wx, closures, aqi, alerts, date) {
+export function safetyFor(wx, aqi, alerts, date) {
   const notes = [];
   let level = wx && Number.isFinite(wx.tempF) ? "good" : "unknown";
   const bump = (lv, note) => {
@@ -368,24 +368,28 @@ export function safetyFor(wx, closures, aqi, alerts, date) {
   else if (wx.tempF <= 32) bump("caution", "Below freezing. Battery range will be shorter.");
   if (finite(wx.precipIn) >= 0.15 || /heavy rain|thunderstorm/i.test(wx.text || "")) bump("poor", "Heavy rain. Brakes and sight lines get worse.");
   else if (wx.rain || finite(wx.pop) >= 50) bump("caution", "Wet pavement.");
-  const active = (closures || []).filter((c) => closureActive(c, t) && c.full && finite(c.distanceMi) <= 0.6);
-  if (active.length) {
-    const near = active.slice().sort((a, b) => a.distanceMi - b.distanceMi)[0];
-    bump("caution", `Full closure ${near.distanceMi.toFixed(1)} mi away on ${near.street}.`);
-  }
   if (finite(aqi) >= 150) bump("caution", `Air quality is ${Math.round(aqi)}. A hard ride will feel it.`);
   else if (finite(aqi) >= 100) notes.push(`Air quality is ${Math.round(aqi)}, rough if you're sensitive.`);
-  const label =
+  const base =
     level === "good" ? "Fine for the scooter." : level === "unknown" ? "Ride conditions unknown." : notes[0];
+  const light = level === "unknown" ? "" : daylightLine(date);
+  const label = light ? `${base} ${light}` : base;
   return { level, label, notes };
 }
 
-function closureActive(c, t) {
-  const s = c.start ? Date.parse(c.start) : -Infinity;
-  const e = c.end ? Date.parse(c.end) : Infinity;
-  if (Number.isFinite(s) && t < s) return false;
-  if (Number.isFinite(e) && t > e) return false;
-  return true;
+function daylightLine(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  const parts = zonedParts(date);
+  const sun = sunTimes(parts.year, parts.month, parts.day, HOME.lat, HOME.lon);
+  if (!sun?.sunrise || !sun?.sunset) return "";
+  const t = date.getTime();
+  const rise = sun.sunrise.getTime();
+  const set = sun.sunset.getTime();
+  if (t < rise - 25 * 60000) return "It's dark. Use a light.";
+  if (t < rise) return "Sunrise is close.";
+  if (set - t > 45 * 60000) return "";
+  if (t < set) return "Sunset is close.";
+  return "It's dark. Use a light.";
 }
 
 export function rangeFactor(tempF, windMph) {
@@ -588,8 +592,7 @@ export function scoreAt(date, ctx) {
   const typicalRaw = typicalPre + typicalStretch.points;
   const score = clamp(rawSum, 0, 100);
   const typicalScore = clamp(typicalRaw, 0, 100);
-  const activeClosures = (context.closures || []).filter((c) => closureActive(c, date.getTime()));
-  const safety = safetyFor(actual.wx, activeClosures, context.aqi, context.alerts, date);
+  const safety = safetyFor(actual.wx, context.aqi, context.alerts, date);
   const visual = visualFor(score, safety.level);
   const band = bandFor(score);
   const rows = breakdownRows(applied, actual, learning);
@@ -633,11 +636,6 @@ export function scoreAt(date, ctx) {
     why = "Built-in note from Thursday Dec 10, about 11:20 AM: this stretch was about 30. It counts until you log the slot yourself.";
   } else if (stretch.points) {
     why = "Your rating for this stretch is in the number.";
-  }
-  if (actual.cvs?.active) {
-    celebrate = false;
-    why = `${actual.cvs.line} Only until 9:50.`;
-    kicker = "CVS scans, from your report.";
   }
   const delta = score - typicalScore;
   const roundedDelta = Math.round(delta);

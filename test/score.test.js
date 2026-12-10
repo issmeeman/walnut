@@ -202,6 +202,34 @@ test("expected orders per hour track the logged delivery pace", () => {
   assert.ok(estOrdersPerHour(50) > estOrdersPerHour(20));
 });
 
+test("a nearby full closure does not change the score or the ride call", () => {
+  const date = at(2026, 12, 10, 17, 3);
+  const closure = {
+    street: "LOCUST ST",
+    full: true,
+    distanceMi: 0.07,
+    start: null,
+    end: null,
+  };
+  const plain = scoreAt(date, ctx(date));
+  const blocked = scoreAt(date, ctx(date, { closures: [closure] }));
+  assert.equal(blocked.score, plain.score);
+  assert.equal(blocked.safety.level, plain.safety.level);
+  assert.equal(blocked.safety.level, "good");
+  assert.match(plain.safety.label, /It's dark/);
+  assert.doesNotMatch(`${blocked.safety.label} ${blocked.safety.notes.join(" ")}`, /closure|locust|lane/i);
+});
+
+test("daylight is part of the ride note and does not stop a clear afternoon", () => {
+  const afternoon = scoreAt(at(2026, 12, 10, 14, 0), ctx(at(2026, 12, 10, 14, 0)));
+  assert.equal(afternoon.safety.level, "good");
+  assert.equal(afternoon.safety.label, "Fine for the scooter.");
+  const evening = scoreAt(at(2026, 12, 10, 17, 3), ctx(at(2026, 12, 10, 17, 3)));
+  assert.equal(evening.safety.level, "good");
+  assert.match(evening.safety.label, /Fine for the scooter/);
+  assert.match(evening.safety.label, /It's dark\. Use a light\./);
+});
+
 test("scores stay inside 0 to 100", () => {
   const date = at(2026, 12, 11, 19);
   const wild = {

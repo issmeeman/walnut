@@ -160,13 +160,6 @@ export function goCall(current, hours, windows, now) {
       detail: `${current.safety.label} ${stopDetail}`.trim(),
     };
   }
-  if (current.cvs?.active) {
-    return {
-      action: "go",
-      title: "Out for the CVS window.",
-      detail: `${current.cvs.line} From your report, and only until 9:50.`,
-    };
-  }
   if (!current.unconfirmed && current.score >= 83) {
     return { action: "go", title: "Go. This is the window.", detail: stopDetail || "Stay out while it holds." };
   }

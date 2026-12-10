@@ -14,6 +14,13 @@ export function showCvsLogger(parts) {
   return parts?.hour === 9 || parts?.hour === 10;
 }
 
+/** Now-screen CVS panel: the 9:00–9:50 window, the hour before it, and the logging hour after. */
+export function showCvsPanel(parts) {
+  if (!parts) return false;
+  if (showCvsLogger(parts)) return true;
+  return parts.hour === 8 && parts.minute >= 15;
+}
+
 export function expectedCvsTasks(logs) {
   const rows = (logs || []).filter((row) => Number.isFinite(row?.count));
   const n = rows.length;

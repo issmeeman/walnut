@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { gamesFromEspn, localEventsFromIcs } from "../js/events.js";
 import { parseIcs } from "../js/ics.js";
 import { compactHours, fetchLiveWeather } from "../js/sources.js";
-import { HOME, distToLineMi } from "../js/util.js";
+import { HOME } from "../js/util.js";
 
 const UA = "WalnutDash/1.0 (university-city; static-dashboard)";
 const NOW = Date.now();
@@ -185,86 +185,6 @@ async function loadNews() {
   return { headlines: mixed.slice(0, 36), errors };
 }
 
-async function loadClosures() {
-  const base = "https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/LaneClosure_Master/FeatureServer/0/query";
-  const features = [];
-  try {
-    let offset = 0;
-    for (let page = 0; page < 5; page++) {
-      const params = new URLSearchParams({
-        where: "1=1",
-        outFields: "permittype,occupancytype,purpose,status,effectivedate,expirationdate,address",
-        returnGeometry: "true",
-        resultOffset: String(offset),
-        resultRecordCount: "2000",
-        f: "geojson",
-        outSR: "4326",
-        geometry: "-75.26,39.92,-75.15,39.99",
-        geometryType: "esriGeometryEnvelope",
-        inSR: "4326",
-        spatialRel: "esriSpatialRelIntersects",
-      });
-      const res = await fetch(`${base}?${params}`, {
-        headers: { "User-Agent": UA },
-        signal: AbortSignal.timeout(40000),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = await res.json();
-      const batch = data.features || [];
-      features.push(...batch);
-      if (!batch.length || batch.length < 2000) break;
-      offset += batch.length;
-    }
-  } catch (err) {
-    return { closures: [], errors: [{ source: "street-closures", error: err?.message || "failed" }] };
-  }
-
-  const windowStart = NOW - 86400000;
-  const windowEnd = NOW + 7 * 86400000;
-  const closures = [];
-  for (const feature of features) {
-    const p = feature.properties || {};
-    const start = num(p.effectivedate);
-    const end = num(p.expirationdate);
-    const status = String(p.status || "");
-    const current = /current/i.test(status);
-    const overlaps = (start == null || start <= windowEnd) && (end == null || end >= windowStart);
-    if (!current && !overlaps) continue;
-    if (end != null && end < NOW) continue;
-    if (start != null && start > windowEnd) continue;
-    const coords = lineCoords(feature.geometry);
-    const distanceMi = distToLineMi(HOME.lat, HOME.lon, coords);
-    if (!Number.isFinite(distanceMi) || distanceMi > 2) continue;
-    const occupancy = String(p.occupancytype || "").trim();
-    closures.push({
-      street: String(p.address || "Nearby closure").trim(),
-      occupancy,
-      purpose: String(p.purpose || "").replace(/\s+/g, " ").trim().slice(0, 80),
-      full: /full/i.test(occupancy),
-      distanceMi: Math.round(distanceMi * 100) / 100,
-      start: start ? new Date(start).toISOString() : null,
-      end: end ? new Date(end).toISOString() : null,
-    });
-  }
-  closures.sort((a, b) => a.distanceMi - b.distanceMi);
-  return { closures: closures.slice(0, 30), count: closures.length, errors: [] };
-}
-
-function num(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-
-function lineCoords(geometry) {
-  if (!geometry) return [];
-  if (geometry.type === "LineString") return geometry.coordinates || [];
-  if (geometry.type === "MultiLineString") return (geometry.coordinates || []).flat();
-  if (geometry.type === "Point") return [geometry.coordinates];
-  if (geometry.type === "Polygon") return (geometry.coordinates || []).flat();
-  if (geometry.type === "MultiPolygon") return (geometry.coordinates || []).flat(2);
-  return [];
-}
-
 const weather = await fetchLiveWeather().catch((err) => ({
   hours: {},
   alerts: [],
@@ -275,12 +195,11 @@ const weather = await fetchLiveWeather().catch((err) => ({
   error: err?.message || "weather failed",
 }));
 
-const [campus, sports, holidayPack, news, closures] = await Promise.all([
+const [campus, sports, holidayPack, news] = await Promise.all([
   loadCampus(),
   loadGames(),
   loadHolidays(),
   loadNews(),
-  loadClosures(),
 ]);
 
 const errors = [
@@ -288,7 +207,6 @@ const errors = [
   ...sports.errors,
   ...holidayPack.errors,
   ...news.errors,
-  ...closures.errors,
 ];
 if (weather.error) errors.push({ source: "weather", error: weather.error });
 for (const [name, status] of Object.entries(weather.sources || {})) {
@@ -302,8 +220,6 @@ const snapshot = {
   games: sports.games,
   holidays: holidayPack.holidays,
   headlines: news.headlines,
-  closures: closures.closures,
-  closureCount: closures.count || closures.closures.length,
   weatherHours: compactHours(weather.hours),
   alerts: weather.alerts || [],
   aqi: weather.aqi,
@@ -313,6 +229,6 @@ const snapshot = {
 
 writeFileSync(new URL("../data/snapshot.json", import.meta.url), JSON.stringify(snapshot));
 console.log(
-  `snapshot events=${snapshot.events.length} games=${snapshot.games.length} holidays=${snapshot.holidays.length} headlines=${snapshot.headlines.length} closures=${snapshot.closures.length} weatherHours=${Object.keys(snapshot.weatherHours).length} errors=${errors.length}`
+  `snapshot events=${snapshot.events.length} games=${snapshot.games.length} holidays=${snapshot.holidays.length} headlines=${snapshot.headlines.length} weatherHours=${Object.keys(snapshot.weatherHours).length} errors=${errors.length}`
 );
 if (errors.length) console.log(errors.map((e) => `${e.source}: ${e.error}`).join("\n"));
