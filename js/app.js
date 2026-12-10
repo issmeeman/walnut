@@ -1,5 +1,5 @@
 import { academic } from "./academic.js";
-import { cvsForecastLine, showCvsLogger } from "./cvs.js";
+import { CVS_PAY, cvsRange, expectedCvsTasks, showCvsLogger } from "./cvs.js";
 import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
@@ -53,13 +53,13 @@ const state = {
 };
 
 const THEME = {
-  fire: "#2a0c08",
-  hot: "#241608",
-  good: "#14180f",
-  okay: "#10141a",
-  slow: "#0c1016",
-  stop: "#1a1012",
-  rough: "#1a1210",
+  fire: "#2a1612",
+  hot: "#241c12",
+  good: "#122018",
+  okay: "#15283f",
+  slow: "#152433",
+  stop: "#2a1618",
+  rough: "#2a1c14",
 };
 
 function clearWx(temp) {
@@ -198,7 +198,7 @@ function recompute() {
     drawFavicon(score, state.outlook.current.visual);
     setBadge(score);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = THEME[state.outlook.current.visual] || "#100c09";
+    if (meta) meta.content = THEME[state.outlook.current.visual] || "#15283f";
   } else {
     document.title = "Walnut";
   }
@@ -277,65 +277,180 @@ function renderNow() {
   if (!cur) {
     const last = loadLast();
     root.innerHTML = last
-      ? `<p class="kicker">${esc(last.verdict)}</p><p class="why">${esc(last.why)}</p><p class="fine">Offline. Last score ${esc(String(last.score))} from ${esc(formatWhen(new Date(last.at)))}.</p>`
-      : `<p class="why">Pulling the live forecast…</p>`;
+      ? `<section class="sky" aria-label="Saved score ${esc(String(last.score))}"><div class="score">${esc(String(last.score))}</div><div class="verdict">${esc(last.verdict || "")}</div><p class="cmp">Saved ${esc(formatWhen(new Date(last.at)))}</p></section>`
+      : `<p class="cmp">Loading the forecast…</p>`;
     return;
   }
   const hours = state.outlook.hours.slice(0, 12);
-  const embers = Array.from({ length: 6 }, () => `<i class="ember"></i>`).join("");
+  const showPop = hours.some((h) => (h.wx?.pop || 0) >= 10 || h.wx?.rain || h.wx?.snow || h.wx?.ice);
+  const go = state.outlook.go || {};
   root.innerHTML = `
+    <section class="sky" data-band="${esc(cur.band || "")}" data-visual="${esc(cur.visual || "")}" aria-label="Score ${cur.score} out of 100, ${esc(cur.verdict)}">
+      <div class="score">${cur.score}</div>
+      <div class="verdict">${esc(cur.verdict)}</div>
+      <p class="cmp">${esc(cur.comparison || "")}</p>
+      ${wxRowHtml(cur.ride || {})}
+    </section>
+    ${go.title ? `<p class="call-strip ${esc(go.action || "")}">${esc(go.title)}</p>` : ""}
     ${dryHtml()}
-    <section class="panel score-panel">
-    <h2 class="section-title">Right now</h2>
-    <div class="hero" aria-label="Score ${cur.score} out of 100, ${esc(cur.verdict)}">
-      ${embers}
-      <svg class="gauge" viewBox="0 0 200 200" aria-hidden="true">
-        <defs>
-          <linearGradient id="gaugeGrad" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0%" stop-color="${visualColor(cur.visual, 0)}"/>
-            <stop offset="100%" stop-color="${visualColor(cur.visual, 1)}"/>
-          </linearGradient>
-        </defs>
-        <circle class="track" cx="100" cy="100" r="78"></circle>
-        <circle class="value" cx="100" cy="100" r="78"></circle>
-      </svg>
-      <div class="readout">
-        <div class="score">${cur.score}</div>
-        <div class="outof">/100</div>
-        <div class="verdict">${esc(cur.verdict)}</div>
-      </div>
-    </div>
-    <p class="kicker">${esc(cur.kicker)}</p>
-    <p class="why">${esc(cur.why)}</p>
-    <div class="pill"><span>${esc(cur.comparison)}</span></div>
-    </section>
     ${cvsHtml(cur)}
+    ${flagHtml(state.outlook.headsUps)}
+    <section class="block">
+      <h2>Next hours</h2>
+      <div class="chart mini">${hours.map((h) => barHtml(h, { weather: true, pop: showPop })).join("")}</div>
+    </section>
+    <section class="block">
+      <h2>Coming days</h2>
+      <div class="dayrow">${(state.outlook.days || []).slice(0, 5).map((d) => dayPill(d)).join("")}</div>
+    </section>
+    <div class="tiles">${glanceTiles(cur)}</div>
     ${pulseHtml(cur)}
-    <section class="panel call ${esc(state.outlook.go.action)}">
-      <h2 class="section-title">What to do</h2>
-      <p class="call-title">${esc(state.outlook.go.title)}</p>
-      <p>${esc(state.outlook.go.detail || "")}</p>
-    </section>
-    ${headsHtml(state.outlook.headsUps)}
-    <section class="panel">
-      <h2 class="section-title">Next hours</h2>
-      <div class="chart mini">${hours.map((h) => barHtml(h)).join("")}</div>
-    </section>
-    <section class="panel">
-      <h2 class="section-title">Where this comes from</h2>
-      <div class="conf">
-        <p>${esc(sourceNote(cur, state.learning))}</p>
-        <p class="tiny">On 93 dashes here this fall, higher scores tended to pay better per hour. One hour can still miss.</p>
-        <p class="tiny">${esc(formatUpdated(state.clock))}</p>
-      </div>
-      ${badgeHtml()}
-    </section>
-    <section class="panel">
-      <h2 class="section-title">What went into this</h2>
+    <details class="fold">
+      <summary>What went into ${cur.score}</summary>
       <div class="factors">${cur.breakdown.map(factorHtml).join("")}</div>
-      <p class="fine">An estimate from public weather, calendars, and schedules. Not DoorDash’s own demand. Checked every minute. Weather is polled about every 2 minutes.</p>
-    </section>
+    </details>
+    <details class="fold">
+      <summary>About this score</summary>
+      <p>${esc(sourceNote(cur, state.learning))}</p>
+      ${go.detail ? `<p>${esc(go.detail)}</p>` : ""}
+      <p class="tiny">On 93 dashes here this fall, higher scores tended to pay better per hour. One hour can still miss.</p>
+      <p class="tiny">Checked every minute. Weather about every 2 minutes. ${esc(formatUpdated(state.clock))}.</p>
+      ${badgeHtml()}
+    </details>
   `;
+}
+
+function todaySun() {
+  const parts = zonedParts(state.clock);
+  return sunTimes(parts.year, parts.month, parts.day, HOME.lat, HOME.lon);
+}
+
+function splitClock(date) {
+  if (!date) return { hm: "—", ap: "" };
+  const [hm, ap] = formatTime(date).split(" ");
+  return { hm: hm || "—", ap: ap || "" };
+}
+
+function shortClock(date) {
+  const [hm, ap] = formatTime(date).split(" ");
+  const compact = (hm || "").replace(":00", "");
+  const mark = ap === "PM" ? "p" : ap === "AM" ? "a" : "";
+  return `${compact}${mark}`;
+}
+
+function shortDryTitle(dry) {
+  const known = {
+    "winter-both-2026": "Winter break",
+    "winter-penn-2027": "Penn still out",
+    "penn-spring-2027": "Penn spring break",
+    "drexel-spring-2027": "Drexel break",
+    "penn-leaves-2027": "Penn term over",
+    "summer-2027": "Summer lull",
+  };
+  return known[dry.id] || dry.title;
+}
+
+function wxRowHtml(ride) {
+  const temp = ride.tempF == null ? "—" : `${Math.round(ride.tempF)}°`;
+  const windN = Number.isFinite(ride.windMph) ? Math.round(ride.windMph) : null;
+  const gustN = Number.isFinite(ride.gustMph) ? Math.round(ride.gustMph) : null;
+  const wind = windN == null ? "—" : String(windN);
+  const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
+  const pop = ride.pop == null ? "—" : `${Math.round(ride.pop)}%`;
+  const set = splitClock(todaySun().sunset);
+  const sunset = set.hm === "—" ? "—" : `${set.hm}<small>${esc(set.ap)}</small>`;
+  return `<div class="wx-row">
+    <div><b>${esc(temp)}</b><span>temp</span></div>
+    <div><b>${esc(wind)}</b><span>${gusty ? `gust ${gustN}` : "wind"}</span></div>
+    <div><b>${esc(pop)}</b><span>rain</span></div>
+    <button type="button" data-action="view" data-view="scooter"><b>${sunset}</b><span>sunset</span></button>
+  </div>`;
+}
+
+function cvsPayLabel() {
+  return `$${Number(CVS_PAY).toFixed(2)}`;
+}
+
+function cvsGlance() {
+  const range = cvsRange(expectedCvsTasks(state.log.cvs || []));
+  const money = range.lowPay === range.highPay ? `$${range.lowPay}` : `$${range.lowPay}–$${range.highPay}`;
+  const tasks = range.lowN === range.highN ? `${range.lowN}` : `${range.lowN}–${range.highN}`;
+  return { money, tasks };
+}
+
+function campusGlance(cur) {
+  const penn = cur.penn;
+  const drexel = cur.drexel;
+  const rank = { finals: 5, reading: 4, break: 3, commencement: 3, summer: 2, orientation: 2, session: 1 };
+  const top = [penn, drexel].filter(Boolean).sort((a, b) => (rank[b.kind] || 0) - (rank[a.kind] || 0))[0];
+  const headline = {
+    finals: "Finals",
+    reading: "Reading",
+    break: "Break",
+    summer: "Summer",
+    orientation: "Move-in",
+    session: "In session",
+    commencement: "Graduation",
+  }[top?.kind] || "Campus";
+  const bit = (school, period) => (period?.label ? `${school} ${String(period.label).replace(/^(fall|spring|winter|summer) /, "")}` : "");
+  const sub = [bit("Penn", penn), bit("Drexel", drexel)].filter(Boolean).join(" · ") || "No term dates";
+  return { headline, sub };
+}
+
+function rainGlance(hours) {
+  const hit = (hours || []).slice(0, 12).find((h) => h.wx && (h.wx.ice || h.wx.snow || h.wx.rain || (h.wx.pop || 0) >= 30));
+  if (!hit) return { value: "None", sub: "next 12 hours", band: "" };
+  const sub = hit.leadHours ? shortClock(new Date(hit.at)) : "right now";
+  if (hit.wx.ice) return { value: "Ice", sub, band: "fire" };
+  if (hit.wx.snow) return { value: "Snow", sub, band: "hot" };
+  const pop = Number.isFinite(hit.wx.pop) ? `${Math.round(hit.wx.pop)}%` : "Rain";
+  return { value: pop, sub, band: (hit.wx.pop || 0) >= 50 ? "hot" : "" };
+}
+
+function glanceTiles(cur) {
+  const best = state.outlook.windows?.[0];
+  const cvs = cvsGlance();
+  const campus = campusGlance(cur);
+  const ride = cur.ride || {};
+  const plan = state.outlook.rangePlan || {};
+  const rain = rainGlance(state.outlook.hours);
+  const safety = safetyShort(cur.safety?.level);
+  const rideBand = cur.safety?.level === "stop" || cur.safety?.level === "poor" ? "fire" : cur.safety?.level === "caution" ? "hot" : "";
+  const feels = ride.feelsLikeF == null ? "" : `feels ${ride.feelsLikeF}°`;
+  const rangeBit = plan.rangeMi == null ? feels || "range" : `${plan.rangeMi} mi${feels ? ` · ${feels}` : ""}`;
+  const pace = plan.pace == null ? "—" : String(plan.pace);
+  const paceSub = plan.miles == null ? "orders / hour" : `${plan.miles} mi · ${plan.hours}h`;
+  return [
+    tile("Best window", best ? String(best.avg) : "—", best ? `${best.label} · ${best.verdict}` : "Nothing strong soon", best ? { iso: best.start, band: best.band } : { view: "hours" }),
+    tile("CVS", cvs.money, `${cvs.tasks} tasks · 9–9:50`, { band: cur.cvs?.active ? "hot" : "" }),
+    tile("Campus", campus.headline, campus.sub, {}),
+    tile("Ride", safety, rangeBit, { view: "scooter", band: rideBand }),
+    tile("Rain", rain.value, rain.sub, { view: "scooter", band: rain.band }),
+    tile("Pace", pace, paceSub, { view: "scooter" }),
+  ].join("");
+}
+
+function tile(kicker, value, sub, { view = "", band = "", iso = "" } = {}) {
+  const action = iso ? ` data-action="bar" data-iso="${esc(iso)}"` : view ? ` data-action="view" data-view="${esc(view)}"` : "";
+  const tag = action ? "button" : "div";
+  const type = action ? ` type="button"` : "";
+  const bandAttr = band ? ` data-band="${esc(band)}"` : "";
+  return `<${tag} class="tile"${type}${action}${bandAttr}><span>${esc(kicker)}</span><b>${esc(value)}</b><em>${esc(sub)}</em></${tag}>`;
+}
+
+function dayPill(d) {
+  const name = (d.label || "").split(",")[0];
+  const when = shortClock(new Date(d.at));
+  return `<button type="button" class="daypill" data-action="bar" data-iso="${esc(d.at)}" data-band="${esc(d.band || "")}"><span>${esc(name)}</span><b>${d.peak}</b><em>${esc(when)}</em></button>`;
+}
+
+function flagHtml(items) {
+  const kept = (items || []).filter((item) => item.type !== "sunset" && item.type !== "spike");
+  if (!kept.length) return "";
+  return `<div class="flags">${kept.map((item) => {
+    const extra = item.type === "weather" ? "" : item.detail;
+    return `<p class="flag ${esc(item.type)}"><strong>${esc(item.title)}</strong>${extra ? `<span>${esc(extra)}</span>` : ""}</p>`;
+  }).join("")}</div>`;
 }
 
 function currentDry() {
@@ -348,13 +463,17 @@ function currentDry() {
 function dryHtml() {
   const dry = currentDry();
   if (!dry) return "";
-  return `<section class="panel dry ${esc(dry.level)}" aria-label="${esc(dry.title)}">
-    <p class="dry-kicker">${esc(dry.save)}</p>
-    <h2>${esc(dry.title)}</h2>
-    <p class="dry-when">${esc(dry.countdown)} ${esc(dry.dates)}.</p>
-    <p>${esc(dry.reason)}</p>
-    <button class="ghost" type="button" data-action="dismiss-dry" data-id="${esc(dry.id)}">Hide until tomorrow</button>
-  </section>`;
+  const n = dry.during ? dry.left : dry.until;
+  const unit = dry.during ? (n === 1 ? "day left" : "days left") : n === 1 ? "day away" : "days away";
+  return `<details class="dry-chip ${esc(dry.level)}">
+    <summary aria-label="${esc(dry.title)}">
+      <span class="dry-num"><b>${n}</b><span>${esc(unit)}</span></span>
+      <span class="dry-copy"><strong>${esc(shortDryTitle(dry))}</strong><span>${esc(dry.dates)}</span></span>
+      <button class="texty" type="button" data-action="dismiss-dry" data-id="${esc(dry.id)}">Hide</button>
+    </summary>
+    <p>${esc(dry.title)}. ${esc(dry.reason)}</p>
+    <p class="tiny">${esc(dry.save)}</p>
+  </details>`;
 }
 
 function cvsHtml(cur) {
@@ -369,10 +488,15 @@ function cvsHtml(cur) {
       return `<button type="button" class="cvs-btn${on ? " on" : ""}" data-action="cvs" data-count="${count}" aria-pressed="${on ? "true" : "false"}">${count}</button>`;
     })
     .join("");
-  return `<section class="panel cvs" aria-label="CVS scans">
-    <h2>CVS scans</h2>
-    ${offer?.active ? `<p class="cvs-pay">${esc(offer.line)}</p><p>${esc(offer.detail)}</p>` : `<p>The 9:00–9:50 window is over. The score no longer includes those tasks.</p>`}
-    ${logger ? `<div class="cvs-log"><span>How many today?</span><div class="cvs-row">${buttons}</div></div>` : ""}
+  const glance = cvsGlance();
+  const status = offer?.active
+    ? `${esc(glance.tasks)} tasks · until 9:50 · ${esc(cvsPayLabel())}`
+    : "Past 9:50. Not in the score.";
+  return `<section class="cvs-box" aria-label="CVS scans">
+    <div class="cvs-top"><h2>CVS</h2><b>${esc(glance.money)}</b></div>
+    <p class="tiny">${status}</p>
+    ${logger ? `<div class="cvs-log"><span>Tasks today</span><div class="cvs-row">${buttons}</div></div>` : ""}
+    ${offer?.detail ? `<details class="fold flat"><summary>How this pay is counted</summary><p>${esc(offer.detail)}</p></details>` : ""}
   </section>`;
 }
 
@@ -383,10 +507,10 @@ function pulseHtml(cur) {
     return `<button type="button" class="pulse-btn${on ? " on" : ""}" data-action="pulse" data-choice="${choice.id}" aria-pressed="${on ? "true" : "false"}">${choice.label}</button>`;
   }).join("");
   const saved = current
-    ? `<p class="tiny">Saved ${esc(current.label || "")} · ${Math.round(current.userScore)} for this ${(cur.bucket || "").split("-")[1] || "slot"}.</p>`
-    : `<p class="tiny">One tap. Saved on this phone, and this stretch moves.</p>`;
-  return `<section class="panel pulse" aria-label="How is it right now">
-    <h2>How is it right now?</h2>
+    ? `<p class="tiny">Saved ${esc(current.label || "")} · ${Math.round(current.userScore)}</p>`
+    : "";
+  return `<section class="pulse" aria-label="How is it right now">
+    <h2>Rate this hour</h2>
     <div class="pulse-row">${buttons}</div>
     ${saved}
   </section>`;
@@ -408,7 +532,8 @@ function badgeHtml() {
 function hoursCvsNote() {
   const hit = (state.outlook?.hours || []).some((hour) => (hour.components?.cvs || 0) > 0);
   if (!hit) return "";
-  return `<section class="panel"><h2 class="section-title">CVS mornings</h2><p>${esc(cvsForecastLine(state.log.cvs))}</p></section>`;
+  const glance = cvsGlance();
+  return `<p class="flag">CVS 9:00–9:50 · ${esc(glance.money)} · ${esc(glance.tasks)} tasks at ${esc(cvsPayLabel())}</p>`;
 }
 
 function hoursDryNote() {
@@ -416,17 +541,24 @@ function hoursDryNote() {
   const stretch = activeDryStretch(iso);
   if (!stretch) return "";
   const dry = describeDry(stretch, iso);
-  return `<section class="panel"><h2 class="section-title">${esc(dry.title)}</h2><p>${esc(dry.countdown)} ${esc(dry.dates)}. ${esc(dry.reason)}</p></section>`;
+  const n = dry.during ? dry.left : dry.until;
+  const when = dry.during ? `${n}d left` : `${n}d away`;
+  return `<details class="fold dry-fold ${esc(dry.level)}"><summary>${esc(when)} · ${esc(shortDryTitle(dry))}</summary><p>${esc(dry.title)}. ${esc(dry.dates)}. ${esc(dry.reason)}</p><p class="tiny">${esc(dry.save)}</p></details>`;
 }
 
-function headsHtml(items) {
-  if (!items?.length) return "";
-  return `<section class="panel"><h2 class="section-title">Heads up</h2><div class="heads">${items.map((h) => `<article class="note"><strong>${esc(h.title)}</strong><p>${esc(h.detail)}</p></article>`).join("")}</div></section>`;
-}
-
-function barHtml(h) {
+function barHtml(h, opts = {}) {
   const on = state.lookup?.anchor === h.at ? " on" : "";
-  return `<button type="button" class="bar${on}" data-action="bar" data-iso="${esc(h.at)}" data-band="${esc(h.band)}" style="--h:${h.score}"><i></i><em>${esc(formatTime(new Date(h.at)).replace(":00", "").replace(" ", ""))}</em></button>`;
+  const when = shortClock(new Date(h.at));
+  const tempN = h.wx?.tempF;
+  const temp = Number.isFinite(tempN) ? `${Math.round(tempN)}°` : "—";
+  const popN = Number.isFinite(h.wx?.pop) ? Math.round(h.wx.pop) : null;
+  const weather = opts.weather
+    ? `<small class="bar-temp">${esc(temp)}</small>${opts.pop ? `<small class="bar-pop${popN >= 40 ? " wet" : ""}">${popN == null ? "" : `${popN}%`}</small>` : ""}`
+    : "";
+  const bits = [`${when}`, `score ${h.score}`];
+  if (opts.weather && temp !== "—") bits.push(temp);
+  if (opts.pop && popN != null) bits.push(`rain ${popN}%`);
+  return `<button type="button" class="bar${on}" data-action="bar" data-iso="${esc(h.at)}" data-band="${esc(h.band)}" style="--h:${h.score}" aria-label="${esc(bits.join(", "))}"><b class="bar-score">${h.score}</b>${weather}<span class="bar-track"><i></i></span><em>${esc(when)}</em></button>`;
 }
 
 function factorHtml(row) {
@@ -443,55 +575,72 @@ function renderHours() {
   if (!state.lookup) state.lookup = defaultLookup(state.clock);
   const result = state.lookup.result;
   const windows = state.outlook.windows || [];
-  const light = state.outlook.underserved || [];
   const days = state.outlook.days || [];
   root.innerHTML = `
-    ${hoursCvsNote()}
     ${hoursDryNote()}
-    <section class="panel">
-    <h2 class="section-title">Check a window</h2>
-    <form class="form" id="lookup-form">
-      <label>Date<input type="date" data-lookup="date" value="${esc(state.lookup.date)}"></label>
-      <div class="row">
-        <label>Start<input type="time" data-lookup="start" value="${esc(state.lookup.start)}"></label>
-        <label>End<input type="time" data-lookup="end" value="${esc(state.lookup.end)}"></label>
-      </div>
-      <button class="primary" type="button" data-action="lookup">See this window</button>
-      ${state.lookup.error ? `<p class="err">${esc(state.lookup.error)}</p>` : ""}
-    </form>
-    </section>
+    ${hoursCvsNote()}
     ${result ? lookupHtml(result) : ""}
-    <section class="panel">
-    <h2 class="section-title">Best blocks</h2>
-    ${windows.length ? windows.map((w) => `<article class="window"><strong>${esc(w.label)} · ${w.avg}</strong><p>${esc(w.verdict)} · ${w.hours} hours</p></article>`).join("") : `<p class="why">No strong block in the next two days.</p>`}
+    <section class="block">
+      <h2>48 hours</h2>
+      <div class="chart" id="hour-chart">${state.outlook.hours.slice(0, 48).map((h) => barHtml(h)).join("")}</div>
     </section>
-    ${light.length ? `<section class="panel"><h2 class="section-title">Lighter competition</h2>${light.map((w) => `<article class="note"><strong>${esc(w.label)} · about ${w.avg}</strong><p>${esc(w.detail)}</p></article>`).join("")}</section>` : ""}
-    <section class="panel">
-    <h2 class="section-title">48 hours</h2>
-    <div class="chart" id="hour-chart">${state.outlook.hours.slice(0, 48).map((h) => barHtml(h)).join("")}</div>
+    <section class="block">
+      <h2>Best blocks</h2>
+      ${windows.length ? `<div class="tiles">${windows.map(windowTile).join("")}</div>` : `<p class="cmp">No strong block in the next two days.</p>`}
     </section>
-    <section class="panel">
-    <h2 class="section-title">Coming days</h2>
-    <div class="days">${days.map((d) => `<article class="card day"><span>${esc(d.label)}</span><b>${d.peak}</b><p>${esc(d.hourLabel)} · ${esc(d.calendarOnly ? "calendar only" : d.rated ? "your rating" : "forecast")}</p></article>`).join("")}</div>
+    <section class="block">
+      <h2>Coming days</h2>
+      <div class="dayrow">${days.map((d) => dayPill(d)).join("")}</div>
     </section>
+    <details class="fold" ${state.lookup.error ? "open" : ""}>
+      <summary>Check a window</summary>
+      <form class="form" id="lookup-form">
+        <label>Date<input type="date" data-lookup="date" value="${esc(state.lookup.date)}"></label>
+        <div class="row">
+          <label>Start<input type="time" data-lookup="start" value="${esc(state.lookup.start)}"></label>
+          <label>End<input type="time" data-lookup="end" value="${esc(state.lookup.end)}"></label>
+        </div>
+        <button class="primary" type="button" data-action="lookup">See this window</button>
+        ${state.lookup.error ? `<p class="err">${esc(state.lookup.error)}</p>` : ""}
+      </form>
+    </details>
+    ${lightFold()}
     ${upcomingHtml()}
     ${cityDeskHtml()}
   `;
 }
 
+function windowTile(w) {
+  return tile(w.verdict, String(w.avg), `${w.label} · ${w.hours}h`, { iso: w.start, band: w.band });
+}
+
+function lightFold() {
+  const light = state.outlook.underserved || [];
+  if (!light.length) return "";
+  return `<details class="fold"><summary>Lighter competition</summary>${light.map((w) => `<p><strong>${esc(w.label)} · ${w.avg}</strong></p><p class="tiny">${esc(w.detail)}</p>`).join("")}</details>`;
+}
+
 function lookupHtml(result) {
-  const range = `About ${result.score}, give or take ${result.uncertainty}.`;
+  const range = `About ${result.score}, ±${result.uncertainty}`;
+  const span = `${formatTime(new Date(result.start))}–${formatTime(new Date(result.end))}`;
   const honesty = windowHonesty(result);
-  return `<article class="panel lookup-result">
-    <h2 class="section-title">This window</h2>
-    <div class="big">${result.score}</div>
-    <p class="kicker">${esc(result.verdict)}</p>
-    <p>${esc(range)}</p>
-    <p>${esc(result.why || "")}</p>
-    <p>${esc(result.comparison || "")}</p>
-    <p>${esc(honesty)}</p>
-    ${result.campusLabel ? `<p>${esc(result.campusLabel)}</p>` : ""}
-    <div class="factors">${(result.breakdown || []).map(factorHtml).join("")}</div>
+  return `<article class="lookup-result" data-band="${esc(result.band || "")}">
+    <div class="lookup-head">
+      <div class="lookup-score">${result.score}</div>
+      <div>
+        <div class="verdict">${esc(result.verdict)}</div>
+        <p class="cmp">${esc(span)}</p>
+        <p class="tiny">${esc(range)}</p>
+      </div>
+    </div>
+    <details class="fold flat">
+      <summary>Why this window</summary>
+      <p>${esc(result.why || "")}</p>
+      <p>${esc(result.comparison || "")}</p>
+      <p>${esc(honesty)}</p>
+      ${result.campusLabel ? `<p>${esc(result.campusLabel)}</p>` : ""}
+      <div class="factors">${(result.breakdown || []).map(factorHtml).join("")}</div>
+    </details>
   </article>`;
 }
 
@@ -500,21 +649,21 @@ function cityDeskHtml() {
   const local = items.filter((h) => /Triangle|Billy Penn|WHYY/i.test(h.source || ""));
   const picked = (local.length ? local : items).slice(0, 3);
   if (!picked.length) return "";
-  return `<section class="panel"><h2 class="section-title">Around town</h2>${picked.map((h) => `<article class="note"><strong>${esc(h.source)}</strong><p>${esc(h.title)}</p></article>`).join("")}<p class="fine">Headlines only move the score when they describe a local disruption. Most of them are just context.</p></section>`;
+  return `<details class="fold"><summary>Around town</summary>${picked.map((h) => `<p><strong>${esc(h.source)}</strong> ${esc(h.title)}</p>`).join("")}<p class="tiny">Headlines move the score only for a local disruption.</p></details>`;
 }
 
 function upcomingHtml() {
   const events = (state.snapshot?.events || []).filter((e) => !e.allDay && Date.parse(e.start) > Date.now() - 3600000).slice(0, 4);
   const games = (state.games || state.snapshot?.games || []).filter((g) => Date.parse(g.start) > Date.now() - 3600000).slice(0, 4);
   if (demo === "fire") {
-    return `<section class="panel"><h2 class="section-title">Nearby</h2><article class="note"><strong>The Palestra · 33rd & Walnut</strong><p>Penn men's basketball lets out around 7:00 PM in this preview.</p></article></section>`;
+    return `<details class="fold" open><summary>On the calendar</summary><p><strong>The Palestra · 33rd & Walnut</strong> Penn men's basketball lets out around 7:00 PM in this preview.</p></details>`;
   }
   const rows = [
-    ...events.map((e) => `<article class="note"><strong>${esc(e.venue)}</strong><p>${esc(e.title)} · ${esc(formatWhen(new Date(e.start)))}${e.hint ? ` · ${esc(e.hint)}` : ""}</p></article>`),
-    ...games.map((g) => `<article class="note"><strong>${esc(g.name)}</strong><p>${esc(formatWhen(new Date(g.start)))} · ${g.phiHome ? "home" : "away"} · citywide, not a campus crowd</p></article>`),
+    ...events.map((e) => `<p><strong>${esc(e.venue)}</strong> ${esc(e.title)} · ${esc(formatWhen(new Date(e.start)))}${e.hint ? ` · ${esc(e.hint)}` : ""}</p>`),
+    ...games.map((g) => `<p><strong>${esc(g.name)}</strong> ${esc(formatWhen(new Date(g.start)))} · ${g.phiHome ? "home" : "away"}</p>`),
   ];
   if (!rows.length) return "";
-  return `<section class="panel"><h2 class="section-title">On the calendar</h2>${rows.join("")}</section>`;
+  return `<details class="fold"><summary>On the calendar</summary>${rows.join("")}</details>`;
 }
 
 function renderScooter() {
@@ -531,44 +680,56 @@ function renderScooter() {
   const closures = (state.snapshot?.closures || []).slice(0, 6);
   const alerts = (state.weather?.alerts || state.snapshot?.alerts || []).slice(0, 3);
   const aqi = state.weather?.aqi ?? state.snapshot?.aqi;
+  const set = splitClock(sun.sunset);
+  const rise = splitClock(sun.sunrise);
+  const windN = Number.isFinite(ride.windMph) ? Math.round(ride.windMph) : null;
+  const gustN = Number.isFinite(ride.gustMph) ? Math.round(ride.gustMph) : null;
+  const wind = windN == null ? "—" : String(windN);
+  const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
+  const windSub = gusty ? `gust ${gustN}` : "wind";
   root.innerHTML = `
-    <section class="panel">
-      <h2 class="section-title">The ride</h2>
-      <p class="safety-word">${esc(safetyWord(cur.safety.level))}</p>
-      <p class="why">${esc(cur.safety.label || "")}</p>
+    <section class="sky" data-visual="${esc(cur.visual || "")}">
+      <div class="safety-word">${esc(safetyWord(cur.safety.level))}</div>
+      <p class="cmp">${esc(cur.safety.label || "")}</p>
     </section>
-    <section class="panel">
-      <h2 class="section-title">Conditions</h2>
-    <div class="grid2">
-      <article class="card metric"><b>${ride.tempF == null ? "—" : Math.round(ride.tempF) + "°"}</b><span>Air temp</span></article>
-      <article class="card metric"><b>${ride.feelsLikeF == null ? "—" : ride.feelsLikeF + "°"}</b><span>Feels like while riding</span></article>
-      <article class="card metric"><b>${ride.windMph == null ? "—" : Math.round(ride.windMph) + " mph"}</b><span>Wind${ride.gustMph ? `, gusts ${Math.round(ride.gustMph)}` : ""}</span></article>
-      <article class="card metric"><b>${aqi == null ? "—" : Math.round(aqi)}</b><span>Air quality</span></article>
+    <div class="wx-row">
+      <div><b>${ride.tempF == null ? "—" : Math.round(ride.tempF) + "°"}</b><span>temp</span></div>
+      <div><b>${ride.feelsLikeF == null ? "—" : ride.feelsLikeF + "°"}</b><span>feels like</span></div>
+      <div><b>${esc(wind)}</b><span>${esc(windSub)}</span></div>
+      <div><b>${aqi == null ? "—" : Math.round(aqi)}</b><span>air quality</span></div>
     </div>
-    </section>
-    <article class="card">
-      <h2>Range</h2>
-      <p>${esc(plan.advice || "")}</p>
+    <div class="tiles">
+      ${tile("Sunset", set.hm, set.ap || "today")}
+      ${tile("Sunrise", rise.hm, rise.ap || "today")}
+      ${tile("Range", plan.rangeMi == null ? "—" : `${plan.rangeMi} mi`, `of ${state.log.settings.usualRangeMi || 18} on a mild day`)}
+      ${tile("This dash", plan.miles == null ? "—" : `${plan.miles} mi`, plan.pace == null ? "riding" : `${plan.pace}/hr · ${plan.hours}h`)}
+    </div>
+    <section class="block">
+      <h2>Pack</h2>
       <label>Mild-day range, miles
         <input type="number" min="5" max="60" step="1" data-setting="usualRangeMi" value="${esc(String(state.log.settings.usualRangeMi || 18))}">
       </label>
-      <p class="tiny">Cold-weather loss is an estimate from published lithium-ion behavior, not a test of your scooter. A typical order is counted as about 1.7 miles ridden.</p>
-    </article>
-    <article class="card">
-      <h2>Light</h2>
-      <p>Sunrise ${sun.sunrise ? esc(formatTime(sun.sunrise)) : "—"} · Sunset ${sun.sunset ? esc(formatTime(sun.sunset)) : "—"}. Dinner is after dark through the winter.</p>
-    </article>
-    ${alerts.length ? `<section class="panel"><h2 class="section-title">Weather alerts</h2>${alerts.map((a) => `<article class="note"><strong>${esc(a.event)}</strong><p>${esc(a.headline || "")}</p></article>`).join("")}</section>` : ""}
-    <section class="panel">
-    <h2 class="section-title">Closures within 2 miles</h2>
-    ${closures.length ? closures.map((c) => `<article class="note"><strong>${esc(c.street)}</strong><p>${c.full ? "Full closure" : esc(c.occupancy || "Closure")} · ${c.distanceMi} mi${c.purpose ? ` · ${esc(c.purpose)}` : ""}</p></article>`).join("") : `<p class="why">${state.snapshot ? "No current closures in the filtered list." : "Closure feed hasn’t loaded."}</p>`}
-    <p class="fine">Closures affect the ride, not the demand score. Hospital demand around Civic Center is a standing guess, not a live map.</p>
+    </section>
+    <details class="fold">
+      <summary>Range note</summary>
+      <p>${esc(plan.advice || "No temperature yet, so the range estimate is off.")}</p>
+      <p class="tiny">Cold-weather loss is an estimate from published lithium-ion behavior, not a test of your scooter. A typical order is about 1.7 miles ridden.</p>
+    </details>
+    ${alerts.length ? `<section class="block"><h2>Weather alerts</h2>${alerts.map((a) => `<p class="flag"><strong>${esc(a.event)}</strong>${a.headline ? `<span>${esc(a.headline)}</span>` : ""}</p>`).join("")}</section>` : ""}
+    <section class="block">
+      <h2>Closures · 2 mi</h2>
+      ${closures.length ? closures.map((c) => `<p class="flag"><strong>${esc(c.street)}</strong><span>${c.full ? "Full closure" : esc(c.occupancy || "Closure")} · ${c.distanceMi} mi${c.purpose ? ` · ${esc(c.purpose)}` : ""}</span></p>`).join("") : `<p class="cmp">${state.snapshot ? "None in the filtered list." : "Closure feed hasn’t loaded."}</p>`}
+      <p class="tiny">Closures change the ride, not the demand score.</p>
     </section>
   `;
 }
 
 function safetyWord(level) {
   return { good: "Good to ride", caution: "Caution", poor: "Rough", stop: "Don't ride", unknown: "Unknown" }[level] || "Unknown";
+}
+
+function safetyShort(level) {
+  return { good: "Good", caution: "Caution", poor: "Rough", stop: "Stop", unknown: "—" }[level] || "—";
 }
 
 function renderLog() {
@@ -593,6 +754,10 @@ function renderLog() {
     ${rates.length >= 2 ? `<section class="panel"><h2 class="section-title">Recent $/hour</h2>${spark(rates)}</section>` : ""}
     ${daypartStats(shifts)}
     <section class="panel">
+    <h2 class="section-title">Shifts</h2>
+    ${shifts.length ? shifts.map(shiftHtml).join("") : `<p class="why">No shifts yet. After a dash, log what you made, or rate the hour from Now.</p>`}
+    </section>
+    <section class="panel">
     <h2 class="section-title">${state.editing ? "Edit shift" : "Log a shift"}</h2>
     <form class="form" id="shift-form">
       <label>Started<input type="datetime-local" data-field="start" value="${esc(state.form.start)}"></label>
@@ -610,14 +775,10 @@ function renderLog() {
     </section>
     ${seedHtml()}
     ${pulseListHtml()}
-    <section class="panel">
-    <h2 class="section-title">Shifts</h2>
-    ${shifts.length ? shifts.map(shiftHtml).join("") : `<p class="why">No shifts yet. After a dash, log what you made, or rate the hour from Now.</p>`}
-    </section>
-    <section class="panel">
-    <h2 class="section-title">What it learned</h2>
-    ${lines.map((l) => `<p>${esc(l)}</p>`).join("")}
-    </section>
+    <details class="fold">
+      <summary>What it learned</summary>
+      ${lines.map((l) => `<p>${esc(l)}</p>`).join("")}
+    </details>
     ${alertsHtml()}
     <section class="panel">
     <h2 class="section-title">Backup</h2>
@@ -964,7 +1125,7 @@ function drawFavicon(score, visual) {
   canvas.width = 64;
   canvas.height = 64;
   const g = canvas.getContext("2d");
-  g.fillStyle = THEME[visual] || "#100c09";
+  g.fillStyle = THEME[visual] || "#15283f";
   g.beginPath();
   if (g.roundRect) g.roundRect(0, 0, 64, 64, 14);
   else g.rect(0, 0, 64, 64);
@@ -1161,6 +1322,7 @@ function bind() {
       if (state.view === "hours") renderHours();
       if (state.view === "log") renderLog();
       if (state.view === "scooter") renderScooter();
+      window.scrollTo(0, 0);
     } else if (action === "refresh") {
       await refreshNow();
     } else if (action === "dismiss-dry") {
@@ -1194,6 +1356,7 @@ function bind() {
       state.view = "hours";
       runLookup(false);
       showView();
+      window.scrollTo(0, 0);
     } else if (action === "lookup") {
       runLookup();
     } else if (action === "save-shift") {
@@ -1359,7 +1522,7 @@ async function boot() {
   const last = loadLast();
   if (last) {
     document.body.dataset.visual = last.visual || "okay";
-    document.getElementById("view-now").innerHTML = `<p class="kicker">${esc(last.verdict || "")}</p><div class="score" style="text-align:center">${esc(String(last.score))}</div><p class="why">${esc(last.why || "")}</p><p class="fine">Last saved ${esc(formatWhen(new Date(last.at)))}.</p>`;
+    document.getElementById("view-now").innerHTML = `<section class="sky" aria-label="Saved score ${esc(String(last.score))}"><div class="score">${esc(String(last.score))}</div><div class="verdict">${esc(last.verdict || "")}</div><p class="cmp">Saved ${esc(formatWhen(new Date(last.at)))}</p></section>`;
   }
   await Promise.allSettled([loadSnapshot().catch(() => { state.snapshot = null; }), loadWeather()]);
   await refreshBoards().catch(() => {});

@@ -1,6 +1,6 @@
 import { formatUpdated } from "./time.js";
 
-export const SHELL = "walnut-shell-v6";
+export const SHELL = "walnut-shell-v7";
 export const PREFS_CACHE = "walnut-prefs";
 export const REFRESH_STAMP = "walnut.refreshedAt";
 
