@@ -23,11 +23,17 @@
         <p class="mark">Walnut</p>
         <p class="place">40th &amp; Walnut · University City</p>
       </div>
-      <button class="status" data-action="sources" type="button">
-        <span class="dot" id="live-dot"></span>
-        <span id="status-label">Checking</span>
-      </button>
+      <div class="status-wrap">
+        <button class="refresh" data-action="refresh" type="button" aria-label="Refresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 4.5V9h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="status" data-action="sources" type="button">
+          <span class="dot" id="live-dot"></span>
+          <span id="status-label">Checking</span>
+        </button>
+      </div>
     </header>
+    <p class="refresh-note" id="refresh-note" hidden></p>
     <main>
       <section id="view-now" data-view-root="now"></section>
       <section id="view-hours" data-view-root="hours" hidden></section>

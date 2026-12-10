@@ -9,6 +9,7 @@ import { fetchArchiveWeather, fetchLiveWeather, fetchScoreboard } from "./source
 import { HOME, esc, signed } from "./util.js";
 import { exportPayload, loadLast, loadLog, loadPushRecord, mergeImport, saveLast, saveLog, savePushRecord } from "./storage.js";
 import { formatTime, formatUpdated, formatWhen, hourKey, zonedParts, zonedTimeToUtc } from "./time.js";
+import { REFRESH_STAMP, nextControllerState, refreshFeedback, requestAppUpdate } from "./update.js";
 import { sunTimes } from "./sun.js";
 
 function appRoot() {
@@ -44,6 +45,9 @@ const state = {
   pushRecord: loadPushRecord(),
   pushStatus: "",
   lastVisual: "",
+  refreshing: false,
+  refreshNote: "",
+  registration: null,
 };
 
 const THEME = {
@@ -239,6 +243,13 @@ function renderStatus() {
   const dot = document.getElementById("live-dot");
   if (!label || !dot) return;
   dot.className = "dot";
+  const refreshBtn = document.querySelector(".refresh");
+  if (refreshBtn) refreshBtn.classList.toggle("busy", state.refreshing);
+  const note = document.getElementById("refresh-note");
+  if (note) {
+    note.textContent = state.refreshNote || "";
+    note.hidden = !state.refreshNote;
+  }
   if (demo) {
     label.textContent = "Preview";
     return;
@@ -1066,6 +1077,8 @@ function bind() {
       if (state.view === "hours") renderHours();
       if (state.view === "log") renderLog();
       if (state.view === "scooter") renderScooter();
+    } else if (action === "refresh") {
+      await refreshNow();
     } else if (action === "sources") {
       state.sourcesOpen = !state.sourcesOpen;
       renderSheet();
@@ -1159,17 +1172,88 @@ function bind() {
   });
 }
 
+function storedRefreshNote() {
+  try {
+    const raw = sessionStorage.getItem(REFRESH_STAMP);
+    if (!raw) return "";
+    const at = new Date(raw);
+    if (!Number.isFinite(at.getTime()) || Date.now() - at.getTime() > 10 * 60 * 1000) return "";
+    return refreshFeedback(at);
+  } catch {
+    return "";
+  }
+}
+
+async function watchUpdates() {
+  if (!("serviceWorker" in navigator)) return;
+  let gate = { hadController: Boolean(navigator.serviceWorker.controller), reloading: false };
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    gate = nextControllerState(gate);
+    if (gate.reload) location.reload();
+  });
+  try {
+    const scope = appRoot().href;
+    const script = appUrl("sw.js");
+    let reg;
+    try {
+      reg = await navigator.serviceWorker.register(script, { scope, updateViaCache: "none" });
+    } catch {
+      reg = await navigator.serviceWorker.register(script, { scope });
+    }
+    state.registration = reg;
+    await requestAppUpdate(reg);
+  } catch {
+    /* the page still runs from the network */
+  }
+}
+
+async function refreshNow() {
+  if (state.refreshing) return;
+  state.refreshing = true;
+  state.refreshNote = "Updating";
+  renderStatus();
+  if (demo) {
+    state.clock = demoContext().clock;
+    state.refreshing = false;
+    state.refreshNote = refreshFeedback(state.clock);
+    recompute();
+    return;
+  }
+  state.clock = new Date();
+  let snapshotOk = true;
+  try {
+    await loadSnapshot();
+  } catch {
+    snapshotOk = false;
+  }
+  await loadWeather();
+  await refreshBoards().catch(() => {});
+  await requestAppUpdate(state.registration).catch(() => {});
+  state.refreshing = false;
+  if (!snapshotOk && !state.weather?.live) {
+    state.refreshNote = "Couldn't refresh. The last score is still here.";
+  } else {
+    const at = new Date();
+    state.refreshNote = refreshFeedback(at);
+    try {
+      sessionStorage.setItem(REFRESH_STAMP, at.toISOString());
+    } catch {
+      /* private mode */
+    }
+  }
+  recompute();
+}
+
 async function boot() {
   bind();
   state.form = defaultForm(new Date());
   state.lookup = defaultLookup(new Date());
+  state.refreshNote = storedRefreshNote();
   if (demo) {
     recompute();
     return;
   }
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register(appUrl("sw.js"), { scope: appRoot().href }).catch(() => {});
-  }
+  watchUpdates();
   try {
     const cfg = await fetch(appUrl("data/push-public.json"), { cache: "no-cache" }).then((r) => r.json());
     state.pushPublic = cfg.publicKey || "";
@@ -1185,7 +1269,9 @@ async function boot() {
   await refreshBoards().catch(() => {});
   recompute();
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && state.outlook) setBadge(state.outlook.current.score);
+    if (document.visibilityState !== "visible") return;
+    if (state.outlook) setBadge(state.outlook.current.score);
+    requestAppUpdate(state.registration).catch(() => {});
   });
   setInterval(() => {
     state.clock = new Date();

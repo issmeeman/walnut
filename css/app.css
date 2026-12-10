@@ -167,6 +167,27 @@ body[data-visual="rough"] {
   letter-spacing: -0.03em;
 }
 .place { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+.status-wrap { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.refresh {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.2);
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.refresh svg { width: 20px; height: 20px; }
+.refresh.busy svg { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.refresh-note {
+  color: var(--faint);
+  font-size: 0.78rem;
+  text-align: right;
+  margin: -2px 2px 8px;
+  min-height: 1em;
+}
 .status {
   display: flex;
   align-items: center;
@@ -541,5 +562,5 @@ body[data-visual="stop"] .primary { color: #101318; }
 .err { color: #f0a0a0; font-size: 0.86rem; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ember, .hero, .hero.bursting::after, .value { animation: none !important; transition: none !important; }
+  .ember, .hero, .hero.bursting::after, .value, .refresh.busy svg { animation: none !important; transition: none !important; }
 }
