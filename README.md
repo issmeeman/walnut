@@ -92,11 +92,11 @@ Not used, after checking:
 
 ## How updates work
 
-The page recomputes the score every 60 seconds from the clock plus the latest weather. Weather, alerts, and air quality are fetched about every 2 minutes. NWS’s own cache header is about an hour, so polling faster would not make the forecast newer. A Philly pro game that is about to start, underway, or just finished triggers one scoreboard fetch.
+The page recomputes the score every 60 seconds from the clock plus the latest weather. Weather, alerts, and air quality are fetched about every 2 minutes. NWS’s own cache header is about an hour, so polling faster would not make the forecast newer. A Philly pro game that is about to start, underway, or just finished triggers one scoreboard fetch. The refresh button next to the Live pill fetches weather and the snapshot again, recomputes the score, and checks for a new version of the app. It says “Updated” plus the time. A Home Screen app has no browser reload, so that button is the reload.
 
 Campus calendars, pro schedules, holidays, headlines, closures, and a weather backup live in `data/snapshot.json`. Browsers cannot read the ICS, RSS, and ArcGIS feeds directly. [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) rebuilds that file every hour (about minute 17) with `node scripts/refresh-snapshot.mjs` and commits it. GitHub’s scheduler can lag. Run the script locally anytime.
 
-If the phone is offline, the service worker serves the last cached page and the app shows the last score saved on the device.
+If the phone is offline, the service worker serves the last cached page and the app shows the last score saved on the device. JavaScript, CSS, and the snapshot are loaded from the network when the phone is online, and the cache is only the offline copy. On launch, and whenever the app becomes visible, Walnut asks the browser for a new service worker. When that new version takes over an app that was already running, the page reloads once. The shift log and quick ratings stay in `localStorage`. Fonts and icons stay cached.
 
 ## Home Screen, badge, and push
 

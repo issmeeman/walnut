@@ -1,8 +1,29 @@
-const SHELL = "walnut-shell-v3";
+const SHELL = "walnut-shell-v4";
+const PREFS_CACHE = "walnut-prefs";
 
 function scopeUrl(path) {
   return new URL(path, self.registration.scope);
 }
+
+function strategyFor({ pathname, search = "", mode = "", sameOrigin = true }) {
+  if (!sameOrigin) return "bypass";
+  if (pathname.endsWith("/walnut-prefs") || pathname.endsWith("/__walnut_prefs")) return "bypass";
+  if (search.includes("demo=")) return "bypass";
+  if (mode === "navigate") return "network";
+  if (
+    pathname.endsWith(".js") ||
+    pathname.endsWith(".mjs") ||
+    pathname.endsWith(".css") ||
+    pathname.endsWith(".webmanifest") ||
+    pathname.endsWith(".html") ||
+    pathname.endsWith("/")
+  ) {
+    return "network";
+  }
+  if (pathname.endsWith("/snapshot.json") || pathname.endsWith("/push-public.json")) return "network";
+  return "cache";
+}
+
 const PRECACHE = [
   "./",
   "./index.html",
@@ -24,6 +45,7 @@ const PRECACHE = [
   "./js/learn.js",
   "./js/seeds.js",
   "./js/pulse.js",
+  "./js/update.js",
   "./js/time.js",
   "./js/sun.js",
   "./js/util.js",
@@ -39,24 +61,35 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(SHELL).then(async (cache) => {
       await Promise.all(PRECACHE.map((url) => cache.add(scopeUrl(url).href).catch(() => null)));
+      await self.skipWaiting();
     })
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== "walnut-prefs").map((k) => caches.delete(k))))
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== SHELL && k !== PREFS_CACHE).map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })()
   );
-  self.clients.claim();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.endsWith("/walnut-prefs") || url.pathname.endsWith("/__walnut_prefs")) return;
-  if (url.searchParams.has("demo")) return;
-  if (event.request.mode === "navigate" || url.pathname.endsWith("/snapshot.json") || url.pathname.endsWith("/push-public.json")) {
+  const plan = strategyFor({
+    pathname: url.pathname,
+    search: url.search,
+    mode: event.request.mode,
+    sameOrigin: url.origin === self.location.origin,
+  });
+  if (plan === "bypass") return;
+  if (plan === "network") {
     event.respondWith(networkFirst(event.request));
     return;
   }
@@ -67,14 +100,15 @@ async function networkFirst(request) {
   const cache = await caches.open(SHELL);
   try {
     const fresh = await fetch(request);
-    if (fresh.ok) cache.put(request, fresh.clone());
+    if (fresh.ok) await cache.put(request, fresh.clone());
     return fresh;
   } catch {
-    const cached =
-      (await cache.match(request)) ||
-      (await cache.match(scopeUrl("./index.html"))) ||
-      (await cache.match(scopeUrl("./")));
+    const cached = await cache.match(request);
     if (cached) return cached;
+    if (request.mode === "navigate") {
+      const shell = (await cache.match(scopeUrl("./index.html"))) || (await cache.match(scopeUrl("./")));
+      if (shell) return shell;
+    }
     return new Response("Offline. Open Walnut once online so the last score can be saved on this phone.", {
       status: 503,
       headers: { "Content-Type": "text/plain" },
@@ -87,7 +121,7 @@ async function cacheFirst(request) {
   const cached = await cache.match(request);
   if (cached) return cached;
   const fresh = await fetch(request);
-  if (fresh.ok) cache.put(request, fresh.clone());
+  if (fresh.ok) await cache.put(request, fresh.clone());
   return fresh;
 }
 
@@ -128,7 +162,7 @@ function typeKey(type) {
 
 async function loadPrefs() {
   try {
-    const cache = await caches.open("walnut-prefs");
+    const cache = await caches.open(PREFS_CACHE);
     const res = await cache.match(scopeUrl("walnut-prefs"));
     if (!res) return null;
     return await res.json();
