@@ -305,15 +305,15 @@ function renderNow() {
       ${wxRowHtml(cur.ride || {})}
     </section>
     ${go.title ? `<p class="call-strip ${esc(go.action || "")}">${esc(go.title)}</p>` : ""}
-    ${cityHtml(cur)}
-    ${cvsHtml(cur)}
-    <section class="block">
+    <section class="block hours-block">
       <header class="curve-head">
         <h2>Next hours</h2>
         ${bestPill()}
       </header>
       ${curveChart(hours, { weather: true, pop: showPop, id: "curve-now" })}
     </section>
+    ${cityHtml(cur)}
+    ${cvsHtml(cur)}
     <section class="block">
       <h2>Coming days</h2>
       <div class="dayrow">${(state.outlook.days || []).slice(0, 5).map((d) => dayPill(d)).join("")}</div>
@@ -493,9 +493,7 @@ function cityHtml(cur) {
   const crowd = nextCrowd();
   const cvs = cvsGlance();
   const comp = cur.scaled?.competition || 0;
-  const compWord = comp > 0 ? "Thinner" : comp < 0 ? "Thicker" : "Usual";
-  const compNote = comp > 0 ? "Fewer scooters likely out" : comp < 0 ? "More scooters usually out" : "Normal hour for other scooters";
-  const light = state.outlook.underserved?.[0];
+  const compWord = comp > 0 ? "Fewer out" : comp < 0 ? "More out" : "Usual";
   const parts = cur.parts || zonedParts(state.clock);
   const nowMark = dayMark(parts.hour, parts.minute);
   const cvsLeft = dayMark(9, 0);
@@ -511,31 +509,42 @@ function cityHtml(cur) {
   const campusCard = dry
     ? `<details class="cell campus"><summary><header><span>Campus</span><button class="texty" type="button" data-action="dismiss-dry" data-id="${esc(dry.id)}">Hide</button></header>${campusBody}</summary><p>${esc(dry.title)}. ${esc(dry.reason)}</p></details>`
     : `<article class="cell campus"><header><span>Campus</span><span>Calendars</span></header>${campusBody}</article>`;
+  const near = nearest[0];
   const streetBody = closures == null
-    ? `<b>—</b><p>Closure list hasn’t loaded</p>`
-    : `<b>${closures.length}</b><div class="dists">${nearest.map((c) => `<div class="dist"><span>${esc(shortStreet(c.street))} · ${c.distanceMi} mi${c.full ? " · full" : ""}</span><span class="track"><i style="width:${Math.max(12, (1 - Math.min(c.distanceMi, 2) / 2) * 100).toFixed(0)}%"></i></span></div>`).join("") || `<p>None in 2 miles</p>`}</div>`;
+    ? `<b>—</b><p>Closures haven’t loaded</p>`
+    : !near
+      ? `<b>Clear</b><p>No lane closures in 2 mi</p>`
+      : `<b>${esc(shortStreet(near.street))}</b><p>${near.distanceMi} mi away${near.full ? " · full" : ""}</p><p>${closures.length} lane closures in 2 mi</p>`;
   const crowdBody = crowd.primary
     ? `<p class="tag">${esc(crowd.primary.tag)}</p><b>${esc(crowd.primary.word)}</b><p>${esc(crowd.primary.note)}</p>${crowd.secondary ? `<p class="tiny">${esc(crowd.secondary.short)}</p>` : ""}`
     : `<b>Quiet</b><p>No campus let-out or pro game in the next 36 hours</p>`;
   return `<section class="city" aria-label="University City right now">
     ${campusCard}
     <article class="cell light"><header><span>Daylight</span></header>${arcSvg(model)}<p class="arc-labels"><span>${esc(model.rise.hm)}</span><span>set ${esc(model.set.hm)}${esc(model.set.ap.toLowerCase())}</span></p></article>
-    <article class="cell streets"><header><span>Streets</span><span>2 mi</span></header>${streetBody}</article>
+    <article class="cell streets"><header><span>Streets</span></header>${streetBody}</article>
     <article class="cell crowd"><header><span>Out there</span></header>${crowdBody}</article>
     <article class="cell cvs"><header><span>CVS</span><span>Est.</span></header><div class="dayline" aria-hidden="true"><i class="cvs-window" style="left:${cvsLeft.toFixed(1)}%;width:${cvsWidth.toFixed(1)}%"></i><i class="nowpin" style="left:${nowMark.toFixed(1)}%"></i></div><b>${esc(cvs.money)}</b><p>${inCvs ? "In the window" : "9:00–9:50 · not this hour"} · ${esc(cvsPayLabel())}</p></article>
-    <article class="cell scooters"><header><span>Scooters</span><span>Est.</span></header><b>${esc(compWord)}</b><p>${esc(compNote)}</p>${light ? `<p class="tiny">Lighter ${esc(light.label)} · est.</p>` : `<p class="tiny">Not the Dasher map</p>`}</article>
+    <article class="cell scooters"><header><span>Other scooters</span><span>Est.</span></header><b>${esc(compWord)}</b></article>
   </section>`;
+}
+
+function spanLabel(startIso, endIso) {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const today = zonedParts(state.clock).isoDate;
+  const day = zonedParts(start).isoDate === today ? "" : `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][zonedParts(start).dow]} `;
+  return `${day}${shortClock(start)}–${shortClock(end)}`;
 }
 
 function bestPill() {
   const best = state.outlook.windows?.[0];
   if (!best) return "";
-  return `<button type="button" class="best-pill" data-action="bar" data-iso="${esc(best.start)}" data-band="${esc(best.band || "")}">Best ${best.avg} · ${esc(best.label)}</button>`;
+  return `<button type="button" class="best-pill" data-action="bar" data-iso="${esc(best.start)}" data-band="${esc(best.band || "")}">Best ${best.avg} · ${esc(spanLabel(best.start, best.end))}</button>`;
 }
 
 function curveChart(hours, opts) {
   const col = opts.weather ? 50 : 46;
-  const track = opts.weather ? 62 : 64;
+  const track = opts.weather ? 48 : 64;
   const w = Math.max(1, hours.length) * col;
   const coords = hours.map((h, i) => {
     const x = i * col + col / 2;
@@ -585,18 +594,25 @@ function shortDryTitle(dry) {
   return known[dry.id] || dry.title;
 }
 
+function windBits(ride) {
+  const windN = Number.isFinite(ride?.windMph) ? Math.round(ride.windMph) : null;
+  const gustN = Number.isFinite(ride?.gustMph) ? Math.round(ride.gustMph) : null;
+  const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
+  return {
+    value: windN == null ? "—" : `${windN}<small> mph</small>`,
+    sub: gusty ? `gust ${gustN}` : "wind",
+  };
+}
+
 function wxRowHtml(ride) {
   const temp = ride.tempF == null ? "—" : `${Math.round(ride.tempF)}°`;
-  const windN = Number.isFinite(ride.windMph) ? Math.round(ride.windMph) : null;
-  const gustN = Number.isFinite(ride.gustMph) ? Math.round(ride.gustMph) : null;
-  const wind = windN == null ? "—" : String(windN);
-  const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
+  const wind = windBits(ride);
   const pop = ride.pop == null ? "—" : `${Math.round(ride.pop)}%`;
   const set = splitClock(todaySun().sunset);
   const sunset = set.hm === "—" ? "—" : `${set.hm}<small>${esc(set.ap)}</small>`;
   return `<div class="wx-row">
     <div><b>${esc(temp)}</b><span>temp</span></div>
-    <div><b>${esc(wind)}</b><span>${gusty ? `gust ${gustN}` : "wind"}</span></div>
+    <div><b>${wind.value}</b><span>${esc(wind.sub)}</span></div>
     <div><b>${esc(pop)}</b><span>rain</span></div>
     <button type="button" data-action="view" data-view="scooter"><b>${sunset}</b><span>sunset</span></button>
   </div>`;
@@ -676,7 +692,7 @@ function tile(kicker, value, sub, { view = "", band = "", iso = "" } = {}) {
 function dayPill(d) {
   const name = (d.label || "").split(",")[0];
   const when = shortClock(new Date(d.at));
-  return `<button type="button" class="daypill" data-action="bar" data-iso="${esc(d.at)}" data-band="${esc(d.band || "")}"><span>${esc(name)}</span><i style="--h:${Number(d.peak) || 0}"></i><b>${d.peak}</b><em>${esc(when)}</em></button>`;
+  return `<button type="button" class="daypill" data-action="bar" data-iso="${esc(d.at)}" data-band="${esc(d.band || "")}"><span>${esc(name)}</span><b>${d.peak}</b><em>${esc(when)}</em></button>`;
 }
 
 function flagHtml(items) {
@@ -846,7 +862,7 @@ function renderHours() {
 }
 
 function windowTile(w) {
-  return tile(w.verdict, String(w.avg), `${w.label} · ${w.hours}h`, { iso: w.start, band: w.band });
+  return tile(`${w.verdict} · ${w.hours}h`, String(w.avg), spanLabel(w.start, w.end), { iso: w.start, band: w.band });
 }
 
 function lightFold() {
@@ -917,11 +933,7 @@ function renderScooter() {
   const aqi = state.weather?.aqi ?? state.snapshot?.aqi;
   const set = splitClock(sun.sunset);
   const rise = splitClock(sun.sunrise);
-  const windN = Number.isFinite(ride.windMph) ? Math.round(ride.windMph) : null;
-  const gustN = Number.isFinite(ride.gustMph) ? Math.round(ride.gustMph) : null;
-  const wind = windN == null ? "—" : String(windN);
-  const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
-  const windSub = gusty ? `gust ${gustN}` : "wind";
+  const wind = windBits(ride);
   root.innerHTML = `
     <section class="vista slim" data-visual="${esc(cur.visual || "")}">
       <div class="vista-sky" aria-hidden="true"><i class="orb"></i><svg class="skyline" viewBox="0 0 360 46" preserveAspectRatio="none"><path d="M0 46V28h18V16h16v12h14V8h22v18h16V14h18v16h24V10h20v18h22V6h18v20h28V12h16v14h22V18h24v12h18V20h22v8h18V46Z"/></svg></div>
@@ -934,7 +946,7 @@ function renderScooter() {
     <div class="wx-row">
       <div><b>${ride.tempF == null ? "—" : Math.round(ride.tempF) + "°"}</b><span>temp</span></div>
       <div><b>${ride.feelsLikeF == null ? "—" : ride.feelsLikeF + "°"}</b><span>feels like</span></div>
-      <div><b>${esc(wind)}</b><span>${esc(windSub)}</span></div>
+      <div><b>${wind.value}</b><span>${esc(wind.sub)}</span></div>
       <div><b>${aqi == null ? "—" : Math.round(aqi)}</b><span>air quality</span></div>
     </div>
     <div class="tiles">
