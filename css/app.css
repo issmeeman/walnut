@@ -879,6 +879,20 @@ body[data-wx="snow"] .cloud { display: block; }
   background: linear-gradient(90deg, #fff, #f0c27a);
 }
 .cell.streets > b { font-size: 1.2rem; letter-spacing: -0.02em; }
+.cell.scooters {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+}
+.cell.scooters header {
+  margin: 0;
+  width: auto;
+  justify-content: flex-start;
+}
+.cell.scooters b { font-size: 1.15rem; }
 .tag {
   display: inline-block;
   margin: 0 0 2px;
