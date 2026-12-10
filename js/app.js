@@ -1,4 +1,6 @@
 import { academic } from "./academic.js";
+import { cvsForecastLine, showCvsLogger } from "./cvs.js";
+import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow } from "./outlook.js";
@@ -71,6 +73,13 @@ function fillHours(center, wx, span = 80) {
 }
 
 function demoContext() {
+  if (demo === "cvs") {
+    const clock = zonedTimeToUtc(2026, 12, 10, 9, 30);
+    return {
+      clock,
+      ctx: baseContext(clock, fillHours(clock, clearWx(40)), { events: [], games: [], holidays: [] }),
+    };
+  }
   if (demo === "slow") {
     const clock = zonedTimeToUtc(2026, 12, 22, 15, 0);
     return {
@@ -115,6 +124,7 @@ function baseContext(now, weatherHours, extra = {}) {
     weatherLive: demo ? true : Boolean(state.weather?.live) && !state.usingSnapshotWeather,
     snapshotStale: demo ? false : snapshotStale(),
     usualRangeMi: Number(state.log.settings.usualRangeMi) || 18,
+    cvsLogs: state.log.cvs || [],
     weatherHours,
   };
 }
@@ -282,6 +292,7 @@ function renderNow() {
   const conf = Math.round((cur.confidence || 0) * 100);
   const embers = Array.from({ length: 6 }, () => `<i class="ember"></i>`).join("");
   root.innerHTML = `
+    ${dryHtml()}
     <div class="hero" aria-label="Score ${cur.score} out of 100, ${esc(cur.verdict)}">
       ${embers}
       <svg class="gauge" viewBox="0 0 200 200" aria-hidden="true">
@@ -302,6 +313,7 @@ function renderNow() {
     </div>
     <p class="kicker">${esc(cur.kicker)}</p>
     <p class="why">${esc(cur.why)}</p>
+    ${cvsHtml(cur)}
     ${pulseHtml(cur)}
     <div class="pill"><span>${esc(cur.comparison)}</span></div>
     <div class="banner ${esc(state.outlook.go.action)}">
@@ -321,6 +333,44 @@ function renderNow() {
     <div class="factors">${cur.breakdown.map(factorHtml).join("")}</div>
     <p class="fine">An estimate from public weather, calendars, and schedules. Not DoorDash’s own demand. Checked every minute. Weather is polled about every 2 minutes.</p>
   `;
+}
+
+function currentDry() {
+  const iso = zonedParts(state.clock).isoDate;
+  const stretch = activeDryStretch(iso);
+  if (!stretch || isDryDismissed(state.log.settings?.dryDismissed, stretch, iso)) return null;
+  return describeDry(stretch, iso);
+}
+
+function dryHtml() {
+  const dry = currentDry();
+  if (!dry) return "";
+  return `<section class="dry ${esc(dry.level)}" aria-label="${esc(dry.title)}">
+    <p class="dry-kicker">${esc(dry.save)}</p>
+    <h2>${esc(dry.title)}</h2>
+    <p class="dry-when">${esc(dry.countdown)} ${esc(dry.dates)}.</p>
+    <p>${esc(dry.reason)}</p>
+    <button class="ghost" type="button" data-action="dismiss-dry" data-id="${esc(dry.id)}">Hide until tomorrow</button>
+  </section>`;
+}
+
+function cvsHtml(cur) {
+  const offer = cur.cvs;
+  const logger = showCvsLogger(cur.parts);
+  if (!offer?.active && !logger) return "";
+  const today = cur.parts.isoDate;
+  const saved = (state.log.cvs || []).find((row) => row.date === today);
+  const buttons = [0, 1, 2, 3]
+    .map((count) => {
+      const on = saved?.count === count;
+      return `<button type="button" class="cvs-btn${on ? " on" : ""}" data-action="cvs" data-count="${count}" aria-pressed="${on ? "true" : "false"}">${count}</button>`;
+    })
+    .join("");
+  return `<section class="cvs" aria-label="CVS scans">
+    <h2>CVS scans</h2>
+    ${offer?.active ? `<p class="cvs-pay">${esc(offer.line)}</p><p>${esc(offer.detail)}</p>` : `<p>The 9:00–9:50 window is over. The score no longer includes those tasks.</p>`}
+    ${logger ? `<div class="cvs-log"><span>How many today?</span><div class="cvs-row">${buttons}</div></div>` : ""}
+  </section>`;
 }
 
 function pulseHtml(cur) {
@@ -361,6 +411,20 @@ function badgeHtml() {
   return `<button class="ghost badge-btn" type="button" data-action="badge">Show the score on the icon</button>`;
 }
 
+function hoursCvsNote() {
+  const hit = (state.outlook?.hours || []).some((hour) => (hour.components?.cvs || 0) > 0);
+  if (!hit) return "";
+  return `<article class="note"><strong>CVS mornings</strong><p>${esc(cvsForecastLine(state.log.cvs))}</p></article>`;
+}
+
+function hoursDryNote() {
+  const iso = zonedParts(state.clock).isoDate;
+  const stretch = activeDryStretch(iso);
+  if (!stretch) return "";
+  const dry = describeDry(stretch, iso);
+  return `<article class="note"><strong>${esc(dry.title)}</strong><p>${esc(dry.countdown)} ${esc(dry.dates)}. ${esc(dry.reason)}</p></article>`;
+}
+
 function headsHtml(items) {
   if (!items?.length) return "";
   return `<div class="heads">${items.map((h) => `<article class="note"><strong>${esc(h.title)}</strong><p>${esc(h.detail)}</p></article>`).join("")}</div>`;
@@ -388,6 +452,8 @@ function renderHours() {
   const light = state.outlook.underserved || [];
   const days = state.outlook.days || [];
   root.innerHTML = `
+    ${hoursCvsNote()}
+    ${hoursDryNote()}
     <h2 class="section-title">Check a window</h2>
     <form class="card form" id="lookup-form">
       <label>Date<input type="date" data-lookup="date" value="${esc(state.lookup.date)}"></label>
@@ -1079,6 +1145,18 @@ function bind() {
       if (state.view === "scooter") renderScooter();
     } else if (action === "refresh") {
       await refreshNow();
+    } else if (action === "dismiss-dry") {
+      const iso = zonedParts(state.clock).isoDate;
+      state.log.settings.dryDismissed = { id: el.dataset.id, on: iso };
+      saveLog(state.log);
+      recompute();
+    } else if (action === "cvs") {
+      const count = Number(el.dataset.count);
+      const iso = zonedParts(state.clock).isoDate;
+      const rest = (state.log.cvs || []).filter((row) => row.date !== iso);
+      state.log.cvs = [...rest, { date: iso, count }];
+      saveLog(state.log);
+      recompute();
     } else if (action === "sources") {
       state.sourcesOpen = !state.sourcesOpen;
       renderSheet();

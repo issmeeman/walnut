@@ -8,9 +8,11 @@ export function defaultLog() {
   return {
     shifts: [],
     pulses: [],
+    cvs: [],
     settings: {
       usualRangeMi: 18,
       alerts: { ...DEFAULT_PREFS },
+      dryDismissed: null,
     },
   };
 }
@@ -50,9 +52,11 @@ export function loadLog() {
     return {
       shifts: Array.isArray(parsed.shifts) ? parsed.shifts : [],
       pulses: Array.isArray(parsed.pulses) ? parsed.pulses : [],
+      cvs: Array.isArray(parsed.cvs) ? parsed.cvs.filter((row) => row?.date && Number.isFinite(row.count)) : [],
       settings: {
         usualRangeMi: Number(parsed.settings?.usualRangeMi) || 18,
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },
+        dryDismissed: parsed.settings?.dryDismissed || null,
       },
     };
   } catch {
@@ -98,6 +102,7 @@ export function exportPayload(log) {
     settings: log.settings,
     shifts: log.shifts,
     pulses: log.pulses || [],
+    cvs: log.cvs || [],
   };
 }
 
@@ -115,10 +120,15 @@ export function mergeImport(log, payload) {
     if (!pulse?.id || !pulse.at) continue;
     pulses.set(pulse.id, pulse);
   }
+  const cvs = new Map((log.cvs || []).map((row) => [row.date, row]));
+  for (const row of payload.cvs || []) {
+    if (!row?.date || !Number.isFinite(row.count)) continue;
+    cvs.set(row.date, { date: row.date, count: row.count });
+  }
   const settings = {
     ...log.settings,
     ...(payload.settings || {}),
     alerts: { ...log.settings.alerts, ...(payload.settings?.alerts || {}) },
   };
-  return { shifts: [...byId.values()], pulses: [...pulses.values()], settings };
+  return { shifts: [...byId.values()], pulses: [...pulses.values()], cvs: [...cvs.values()], settings };
 }

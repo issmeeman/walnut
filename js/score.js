@@ -1,4 +1,5 @@
 import { periodOn } from "./academic.js";
+import { cvsAssessment } from "./cvs.js";
 import { applyLearning, EMPTY_LEARNING, stretchAdjust } from "./learn.js";
 import { HOME, clamp, finite } from "./util.js";
 import { bucketKey, DAY_NAMES, zonedParts } from "./time.js";
@@ -510,6 +511,7 @@ function rawComponents(date, ctx, typical) {
   const pro = typical ? { points: 0, notes: [] } : proPoints(ctx.games, date);
   const news = typical ? { points: 0, hits: [] } : newsPoints(ctx.headlines, date);
   const pay = paydayPoints(parts);
+  const cvs = cvsAssessment(parts, ctx.cvsLogs);
   const components = {
     baseline: baselinePoints(parts.dow, parts.hour),
     hospital: hospitalPoints(parts.hour),
@@ -522,8 +524,9 @@ function rawComponents(date, ctx, typical) {
     news: news.points,
     competition: competition.points,
     friction: friction.points,
+    cvs: cvs.points,
   };
-  return { parts, wx, campus, holiday, weather, competition, friction, local, pro, news, pay, components, softened };
+  return { parts, wx, campus, holiday, weather, competition, friction, local, pro, news, pay, cvs, components, softened };
 }
 
 const CAUTION = 40;
@@ -538,6 +541,7 @@ export function externalSignal(components) {
     Math.abs(components.pro || 0) +
     Math.abs(components.holiday || 0) +
     Math.abs(components.news || 0) +
+    Math.abs(components.cvs || 0) +
     Math.max(0, -campus)
   );
 }
@@ -628,6 +632,11 @@ export function scoreAt(date, ctx) {
   } else if (stretch.points) {
     why = "Your rating for this stretch is in the number.";
   }
+  if (actual.cvs?.active) {
+    celebrate = false;
+    why = `${actual.cvs.line} Only until 9:50.`;
+    kicker = "CVS scans, from your report.";
+  }
   const delta = score - typicalScore;
   const roundedDelta = Math.round(delta);
   const when = season ? `${day} ${season}` : day;
@@ -654,6 +663,7 @@ export function scoreAt(date, ctx) {
     why,
     celebrate,
     unconfirmed: unconfirmed.thin,
+    cvs: actual.cvs?.active ? actual.cvs : null,
     confidence: null,
     weatherMissing: !actual.wx,
     safety,
@@ -712,6 +722,7 @@ function breakdownRows(applied, actual, learning) {
     ["news", "Local news", s.news, actual.news.hits.map((h) => h.title).slice(0, 2).join(" · ")],
     ["competition", "Likely competition", s.competition, `${actual.competition.label}. Estimated. We can't see how many Dashers are online.`],
     ["friction", "Scooter pace", s.friction, actual.friction.label || "Weather slowing trips."],
+    ["cvs", "CVS scans", s.cvs, actual.cvs?.detail || "From your own report. Only 9:00–9:50."],
   ];
   for (const [id, label, points, detail] of extra) {
     if (!points) continue;

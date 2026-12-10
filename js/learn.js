@@ -12,6 +12,7 @@ export const FACTORS = [
   "competition",
   "hospital",
   "friction",
+  "cvs",
 ];
 
 export const EMPTY_LEARNING = {
@@ -180,6 +181,7 @@ const FACTOR_WORDS = {
   competition: "The competition guess",
   hospital: "Hospital shift changes",
   friction: "Scooter slowdowns",
+  cvs: "CVS scans",
 };
 
 export function explainLearning(learning) {
