@@ -79,7 +79,7 @@ test("the Dec 10 late-morning note pulls 11:20 toward 30", () => {
   assert.ok(Math.abs(scored.score - 30) < Math.abs(scored.score - 66));
   assert.notEqual(scored.verdict, "Good");
   assert.equal(scored.components.campus, 0);
-  assert.equal(scored.components.baseline, 62);
+  assert.equal(scored.components.baseline, 56);
   assert.ok(scored.bucketPoints <= -15, `bucket ${scored.bucketPoints}`);
   const conf = confidenceFor({ learning, weatherLive: true }, 0, false, scored.bucket);
   assert.ok(conf < 0.4, `confidence ${conf}`);

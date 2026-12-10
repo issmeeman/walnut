@@ -2,7 +2,7 @@ import { academic } from "./academic.js";
 import { cvsForecastLine, showCvsLogger } from "./cvs.js";
 import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
-import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, stretchesFrom } from "./learn.js";
+import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow } from "./outlook.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
@@ -130,14 +130,7 @@ function baseContext(now, weatherHours, extra = {}) {
 }
 
 function learnable(shifts) {
-  return (shifts || []).map((s) => {
-    const realized = realizedFromShift(s);
-    return {
-      ...s,
-      realized: Number.isFinite(s.realized) ? s.realized : realized.value,
-      weight: Number.isFinite(s.weight) ? s.weight : realized.weight,
-    };
-  });
+  return (shifts || []).map((s) => resolveObservation(s));
 }
 
 function mergedWeather() {
@@ -408,10 +401,12 @@ function activePulse(cur) {
 
 function confidenceNote(cur) {
   const bucketN = state.learning?.bucketN?.[cur.bucket] || 0;
+  const payN = state.learning?.bucketPayN?.[cur.bucket] || 0;
   if (state.learning?.seedActive && cur.bucket === "4-lunch" && bucketN < 1.5) {
     return "Built-in note for this slot. Still no live DoorDash orders.";
   }
   if (bucketN >= 0.5) return "A rating covers this slot. Still no live DoorDash orders.";
+  if (payN >= 0.5) return "Pay is logged for this slot. It nudges slowly. A rating moves it right away.";
   return "No live orders, and nothing saved for this slot.";
 }
 
@@ -758,7 +753,8 @@ function currentStreak(shifts) {
   const ordered = [...shifts].sort((a, b) => Date.parse(a.end) - Date.parse(b.end));
   let n = 0;
   for (let i = ordered.length - 1; i >= 0; i--) {
-    const realized = Number.isFinite(ordered[i].realized) ? ordered[i].realized : realizedFromShift(ordered[i]).value;
+    const fresh = realizedFromShift(ordered[i]);
+    const realized = fresh.weight > 0 ? fresh.value : ordered[i].realized;
     if (realized >= 70) n += 1;
     else break;
   }
