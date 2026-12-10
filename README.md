@@ -6,9 +6,9 @@ The score is an **estimate from public proxies**. DoorDash does not publish live
 
 ## What you see
 
-- **Now.** A dusk-to-dawn sky behind a large score, then a bird’s-eye of University City: campus calendars, the daylight arc, street closures within 2 miles, the next campus event or pro game, the CVS window, and an estimate of other scooters. Next hours are a curve with a score on every bar. Longer notes open with a tap.
-- **Hours.** The next 48 hours, each bar labeled with its score, the best blocks, coming days, and a window lookup (a date and a start and end, or tap an hour). Calendar, headlines, and lighter-competition notes open with a tap.
-- **Scooter.** Ride call, temperature, feels-like, wind, air quality, sunset and sunrise, range, and closures. Demand stays on Now.
+- **Now.** A dusk-to-dawn sky behind a large score, then a bird’s-eye of University City: campus calendars, the daylight arc, an estimate of the next two hours of pay, the next campus event or pro game, an estimate of dollars per hour if you dashed now, and an estimate of other scooters. The CVS window shows on this screen only from 8:15 through 10:59. Next hours are a curve with a score on every bar. Tap an hour for that window’s score and pay estimate. Tap the per-hour tile for the next few hours. Longer notes open with a tap.
+- **Hours.** The next 48 hours, each bar labeled with its score, the best blocks, coming days, and a window lookup (a date and a start and end, or tap an hour). The lookup includes the dash-time pay estimate. Calendar, headlines, and lighter-competition notes open with a tap. CVS mornings stay listed here when they fall in the forecast.
+- **Scooter.** Ride call from weather, wind, temperature, and daylight. Temperature, feels-like, wind, air quality, sunset and sunrise, and range. Demand stays on Now.
 - **Log.** Start, end, optional earnings, optional order count, and your own 0–100. Edit, delete, export, and import. The log stays on the phone.
 
 Checked about every minute. Weather is polled about every two minutes.
@@ -40,6 +40,22 @@ The Now screen does not show a confidence percentage. That number used to start 
 
 A bare weekday curve is held a little toward the middle until something else is in the score: bad weather, a game, a holiday, a campus shutdown, or a rating for that time. Dinner keeps more of its usual shape.
 
+## Pay estimate
+
+The per-hour tile is separate from the 0–100 score. It is an estimate of dollars per hour of dash time (pay ÷ minutes on the dash) if you started a dash around the current clock time.
+
+It uses the 93 dashes from October 12 through December 6, 2026. A dash counts more when it started near this time of day. The same weekday counts more than another weekday, and a weekend day counts more than a weekday when today is a weekend. A longer dash counts a bit more, because a 20-minute rate is noisier than a two-hour rate. The tile shows the weighted middle, the middle half as a range, and how many dashes are in the pool. When the pool is thin, the range widens and the tile says so. When few dashes are that exact weekday, the line says how many are, and nearby days of the same kind fill in.
+
+Weeks are weighted the same. Pay was lower after about November 9. That was Matthew’s pace, not a change in the market, so those weeks stay in the pool at full strength.
+
+Individual offers in the transcribed offer list have no clock time, and the dash total already includes them, so they are not a second estimate.
+
+A shift logged on the phone, with earnings and a start and end, joins the pool. If it matches a built-in dash (same date, start within 25 minutes), it replaces that dash. The built-in history is the baseline when the log is empty. The keys `walnut.v1`, `walnut.last`, and `walnut.push` are unchanged.
+
+The tile beside it, Next 2 hr, adds this hour’s estimate to the next hour’s. Tap the per-hour tile for the following hours. Tap a bar on Next hours and the Hours lookup repeats the estimate for that window.
+
+CVS photo tasks stay a morning feature: $10.80 a task, up to 3 stores. The Now screen shows that panel from 8:15 AM through 10:59 AM. It is not left up for the rest of the day. The Hours screen still names a morning that includes the window.
+
 ## Learning
 
 Shift logs live in `localStorage` under `walnut.v1`. Export writes `walnut-shifts.json`. Import merges by id. The push subscription is stored separately and is not included in the export.
@@ -62,11 +78,11 @@ The Log tab says this in plain language.
 - **Feels-like while riding** uses the NWS wind-chill formula with airflow at least 12 mph, because you are moving.
 - **Range** scales a mild-day pack you can edit (default 18 miles). The curve is about 100% at 70°F, about 80% at freezing, about 65% at 15°F, with a further cut for wind. That is published lithium-ion behavior, not a measurement of your scooter. Expected deliveries per dash hour follow the Oct 12–Dec 6 log: about 2.5 around a score of 40, about 3.5 around 55, about 4.5 once the score is hot. A busy hour is counted as roughly 1.7 miles ridden per order, which is the 0.6–1.3 mile customer leg plus the ride to the next pickup.
 - **Sunset** is computed on the phone (checked against Open-Meteo for Dec 10, 2026, about 4:35 PM).
-- **Closures** inside 2 miles come from Philadelphia’s lane-closure layer. They affect the scooter note, not demand.
+- **Ride call** uses the forecast, wind, temperature, and daylight. After sunset it says to use a light. Darkness alone does not park the scooter, because dinner dashes are after dark all winter. Lane closures are not part of the call.
 
 ## Data sources
 
-Verified from this environment on Dec 10, 2026. The hourly snapshot in `data/snapshot.json` was built with zero source errors: 77 campus events, 155 pro games, 22 holidays, 36 headlines, 30 nearby closures, and 168 weather hours. At about 10:45 AM that Thursday the live blend was 46°F and mostly sunny, air quality 120, Penn and Drexel both in fall exams.
+Verified from this environment on Dec 10, 2026. The hourly snapshot in `data/snapshot.json` was built with zero source errors: 77 campus events, 155 pro games, 22 holidays, 36 headlines, and 168 weather hours. At about 10:45 AM that Thursday the live blend was 46°F and mostly sunny, air quality 120, Penn and Drexel both in fall exams. Lane closures are no longer fetched.
 
 | Source | Used for | From the phone? |
 |---|---|---|
@@ -78,8 +94,8 @@ Verified from this environment on Dec 10, 2026. The hourly snapshot in `data/sna
 | [ESPN](https://site.api.espn.com/) Eagles, Sixers, Flyers, Phillies | Schedules in the snapshot. Today’s scoreboard only while a game is on, so the phone does not download the full league file every minute. | Yes, but the full schedule is too big to poll. |
 | [Nager.Date](https://date.nager.at/) US holidays for 2026 and 2027 | Holiday rules. Pennsylvania-only and national dates are kept. | Yes, and also stored in the snapshot. |
 | Penn Almanac and Drexel provost calendars | Term dates in `js/academic.js`, transcribed Dec 10, 2026. Drexel’s page writes winter break ending “January 3, 2026”; that is stored as January 3, 2027, the Sunday before winter classes start on January 4. | Bundled. |
-| Philadelphia [LaneClosure_Master](https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/LaneClosure_Master/FeatureServer/0) | Closures inside 2 miles | No. Filtered in the hourly job. |
 | Billy Penn, The Triangle, WHYY, 6abc, The Inquirer RSS | “Around town,” and a small disruption bump | No. |
+| Your dashes, Oct 12–Dec 6, 2026 | The per-hour pay estimate in `js/earn.js`. Logged shifts on the phone are added on top. | On the phone. |
 
 Not used, after checking:
 
@@ -94,7 +110,7 @@ Not used, after checking:
 
 The page recomputes the score every 60 seconds from the clock plus the latest weather. Weather, alerts, and air quality are fetched about every 2 minutes. NWS’s own cache header is about an hour, so polling faster would not make the forecast newer. A Philly pro game that is about to start, underway, or just finished triggers one scoreboard fetch. The refresh button next to the Live pill fetches weather and the snapshot again, recomputes the score, and checks for a new version of the app. It says “Updated” plus the time. A Home Screen app has no browser reload, so that button is the reload.
 
-Campus calendars, pro schedules, holidays, headlines, closures, and a weather backup live in `data/snapshot.json`. Browsers cannot read the ICS, RSS, and ArcGIS feeds directly. [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) rebuilds that file every hour (about minute 17) with `node scripts/refresh-snapshot.mjs` and commits it. GitHub’s scheduler can lag. Run the script locally anytime.
+Campus calendars, pro schedules, holidays, headlines, and a weather backup live in `data/snapshot.json`. Browsers cannot read the ICS and RSS feeds directly. [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) rebuilds that file every hour (about minute 17) with `node scripts/refresh-snapshot.mjs` and commits it. GitHub’s scheduler can lag. Run the script locally anytime.
 
 If the phone is offline, the service worker serves the last cached page and the app shows the last score saved on the device. JavaScript, CSS, and the snapshot are loaded from the network when the phone is online, and the cache is only the offline copy. On launch, and whenever the app becomes visible, Walnut asks the browser for a new service worker. When that new version takes over an app that was already running, the page reloads once. The shift log and quick ratings stay in `localStorage`. Fonts and icons stay cached.
 
@@ -132,7 +148,7 @@ Paths are relative, so a project site works at `https://<user>.github.io/<repo>/
 3. Allow the Action to write and push. The workflow commits `data/snapshot.json` each hour.
 4. Open `https://<user>.github.io/<repo>/` on the iPhone.
 
-You can also drop the folder on any static host. The score still updates from the browser weather feeds. Campus events, closures, and news stay as fresh as the last snapshot you generated with `npm run refresh`.
+You can also drop the folder on any static host. The score still updates from the browser weather feeds. Campus events and news stay as fresh as the last snapshot you generated with `npm run refresh`.
 
 ## Tests
 

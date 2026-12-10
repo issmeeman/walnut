@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { academic } from "../js/academic.js";
-import { cvsAssessment, cvsPointsForTasks, expectedCvsTasks, inCvsWindow } from "../js/cvs.js";
+import { CVS_PAY, CVS_STORES, cvsAssessment, cvsPointsForTasks, expectedCvsTasks, inCvsWindow, showCvsPanel } from "../js/cvs.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, stretchesFrom } from "../js/learn.js";
 import { scoreAt } from "../js/score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "../js/seeds.js";
@@ -93,4 +93,19 @@ test("9:30 AM is lifted by CVS and 11:20 AM is not", () => {
   assert.equal(atEleven.verdict === "Good", false);
   const sum = atNine.breakdown.reduce((total, row) => total + row.points, 0);
   assert.equal(sum, atNine.score);
+});
+
+test("CVS pay and store count stay at the reported prior", () => {
+  assert.equal(CVS_PAY, 10.8);
+  assert.equal(CVS_STORES, 3);
+});
+
+test("the Now CVS panel is only near the morning window", () => {
+  const parts = (h, mi) => zonedParts(at(2026, 12, 10, h, mi));
+  assert.equal(showCvsPanel(parts(8, 14)), false);
+  assert.equal(showCvsPanel(parts(8, 15)), true);
+  assert.equal(showCvsPanel(parts(9, 30)), true);
+  assert.equal(showCvsPanel(parts(10, 40)), true);
+  assert.equal(showCvsPanel(parts(11, 0)), false);
+  assert.equal(showCvsPanel(parts(17, 3)), false);
 });

@@ -1,4 +1,4 @@
-const SHELL = "walnut-shell-v10";
+const SHELL = "walnut-shell-v11";
 const PREFS_CACHE = "walnut-prefs";
 
 function scopeUrl(path) {
@@ -47,6 +47,7 @@ const PRECACHE = [
   "./js/pulse.js",
   "./js/update.js",
   "./js/cvs.js",
+  "./js/earn.js",
   "./js/dry.js",
   "./js/time.js",
   "./js/sun.js",

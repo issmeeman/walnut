@@ -1,5 +1,6 @@
 import { academic } from "./academic.js";
-import { CVS_PAY, cvsRange, expectedCvsTasks, showCvsLogger } from "./cvs.js";
+import { CVS_PAY, cvsRange, expectedCvsTasks, showCvsLogger, showCvsPanel } from "./cvs.js";
+import { clockLabel, dollars, estimatePay, payHours } from "./earn.js";
 import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
@@ -179,8 +180,10 @@ function snapshotStale() {
 }
 
 function recompute() {
-  const ctx = demo ? demoContext().ctx : currentContext();
-  if (demo) state.clock = demoContext().clock;
+  const packed = demo ? demoContext() : null;
+  if (packed) state.clock = packed.clock;
+  const ctx = packed ? packed.ctx : currentContext();
+  if (packed) state.learning = ctx.learning;
   state.outlook = buildOutlook(state.clock, ctx, 24 * 7);
   state.outlook.current.confidence = state.outlook.hours[0].confidence;
   paint();
@@ -327,7 +330,7 @@ function renderNow() {
       <summary>About this score</summary>
       <p>${esc(sourceNote(cur, state.learning))}</p>
       ${go.detail ? `<p>${esc(go.detail)}</p>` : ""}
-      <p class="tiny">On 93 dashes here this fall, higher scores tended to pay better per hour. One hour can still miss.</p>
+      <p class="tiny">On 93 dashes here this fall, higher scores tended to pay better per hour. The per-hour tile is a separate estimate from those dashes. One hour can still miss.</p>
       <p class="tiny">Checked every minute. Weather about every 2 minutes. ${esc(formatUpdated(state.clock))}.</p>
       ${badgeHtml()}
     </details>
@@ -405,14 +408,6 @@ function schoolWord(period) {
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
-function closureOpen(c, t) {
-  const start = c.start ? Date.parse(c.start) : -Infinity;
-  const end = c.end ? Date.parse(c.end) : Infinity;
-  if (Number.isFinite(start) && t < start) return false;
-  if (Number.isFinite(end) && t > end) return false;
-  return true;
-}
-
 function whenShort(date) {
   const when = new Date(date);
   const p = zonedParts(when);
@@ -420,21 +415,6 @@ function whenShort(date) {
   const clock = shortClock(when);
   if (p.isoDate === today.isoDate) return clock;
   return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][p.dow]} ${clock}`;
-}
-
-function shortStreet(street) {
-  return String(street || "Street")
-    .replace(/^\d+\s+block of\s+/i, "")
-    .replace(/\bST\b/g, "St")
-    .replace(/\bAVE\b/g, "Ave");
-}
-
-function activeClosures() {
-  if (!state.snapshot) return null;
-  const t = state.clock.getTime();
-  return (state.snapshot.closures || [])
-    .filter((c) => closureOpen(c, t) && Number.isFinite(c.distanceMi))
-    .sort((a, b) => a.distanceMi - b.distanceMi);
 }
 
 function teamName(league) {
@@ -480,25 +460,106 @@ function nextCrowd() {
   return { primary, secondary };
 }
 
-function dayMark(hour, minute = 0) {
-  return clamp((hour + minute / 60 - 6) / 16, 0, 1) * 100;
+function payNow(parts) {
+  const minute = parts.hour * 60 + parts.minute;
+  return payHours(parts.dow, minute, 8, state.log.shifts);
+}
+
+function paySpark(hours) {
+  const known = hours.filter((h) => h.ok && !h.thin);
+  const rates = (known.length ? known : hours.filter((h) => h.ok)).map((h) => h.perHour);
+  if (!rates.length) return "";
+  const min = Math.min(...rates);
+  const span = Math.max(6, Math.max(...rates) - min);
+  const bars = hours
+    .map((h, i) => {
+      if (!h.ok) return `<i class="off" style="height:4px"></i>`;
+      const height = Math.round(5 + ((h.perHour - min) / span) * 17);
+      const cls = [i === 0 ? "on" : "", h.thin ? "thin" : ""].filter(Boolean).join(" ");
+      return `<i class="${cls}" style="height:${Math.max(4, Math.min(22, height))}px"></i>`;
+    })
+    .join("");
+  return `<div class="payline" aria-hidden="true">${bars}</div>`;
+}
+
+function payBasis(est, parts) {
+  if (!est?.ok) return "Too few dashes near this hour";
+  const range = `${dollars(est.low)}–${dollars(est.high)}`;
+  if (est.thin) return `Thin · ${range} · ${est.n} dash${est.n === 1 ? "" : "es"}`;
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][parts.dow] || "";
+  if (est.borrowed) return `${range} · ${est.n} dashes, ${est.sameDow} ${day}`;
+  return `${range} · ${est.n} dashes`;
+}
+
+function payNote(est, parts) {
+  const day = DAY_NAMES[parts.dow] || "this day";
+  const weekend = parts.dow === 0 || parts.dow === 6;
+  const kin = weekend ? "weekend days" : "weekdays";
+  const mix =
+    est.sameDow >= 4
+      ? `${est.sameDow} ${day} dashes are in this.`
+      : est.sameDow === 0
+        ? `This leans on other ${kin}.`
+        : `${est.sameDow} ${day} dash${est.sameDow === 1 ? "" : "es"}, so other ${kin} fill in.`;
+  const thin = est.thin ? " Thin sample, so the range is wide." : "";
+  return `${mix}${thin} Dash time. Oct 12–Dec 6 count the same, including after Nov 9. Logged shifts count too.`;
+}
+
+function upcomingPayLine(hours) {
+  const bits = [];
+  for (const h of hours.slice(1, 6)) {
+    if (!h.ok) {
+      bits.push(`${clockLabel(h.minute)} —`);
+      break;
+    }
+    if (h.thin) {
+      bits.push("later hours are thin");
+      break;
+    }
+    bits.push(`${clockLabel(h.minute)} ${dollars(h.perHour)}`);
+  }
+  return bits.join(" · ");
+}
+
+function twoHourCell(hours) {
+  const now = hours[0];
+  const next = hours[1];
+  if (!now?.ok || !next?.ok) {
+    return `<article class="cell outing"><header><span>Next 2 hr</span><span>Est.</span></header><b>—</b><p>Too few dashes</p></article>`;
+  }
+  const sum = dollars(now.perHour + next.perHour);
+  const thin = now.thin || next.thin ? "Thin · " : "";
+  return `<article class="cell outing"><header><span>Next 2 hr</span><span>Est.</span></header><b>${sum}</b><p>${thin}${esc(clockLabel(next.minute))} ${esc(dollars(next.perHour))}/hr</p></article>`;
+}
+
+function earnCell(parts) {
+  const hours = payNow(parts);
+  const est = hours[0];
+  if (!est?.ok) {
+    return `<article class="cell earn"><header><span>Per hour</span><span>Est.</span></header><b>—</b><p>Too few dashes near this hour</p></article>`;
+  }
+  const value = dollars(est.perHour);
+  const label = `Estimated ${value} per hour, ${payBasis(est, parts)}`;
+  return `<details class="cell earn">
+    <summary aria-label="${esc(label)}">
+      <header><span>Per hour</span><span>Est.</span></header>
+      ${paySpark(hours)}
+      <b>${value}<small>/hr</small></b>
+      <p>${esc(payBasis(est, parts))}</p>
+    </summary>
+    <p>${esc(upcomingPayLine(hours))}</p>
+    <p class="tiny">${esc(payNote(est, parts))}</p>
+  </details>`;
 }
 
 function cityHtml(cur) {
   const campus = campusGlance(cur);
   const dry = currentDry();
   const model = daylightModel();
-  const closures = activeClosures();
-  const nearest = (closures || []).slice(0, 3);
   const crowd = nextCrowd();
-  const cvs = cvsGlance();
   const comp = cur.scaled?.competition || 0;
   const compWord = comp > 0 ? "Fewer out" : comp < 0 ? "More out" : "Usual";
   const parts = cur.parts || zonedParts(state.clock);
-  const nowMark = dayMark(parts.hour, parts.minute);
-  const cvsLeft = dayMark(9, 0);
-  const cvsWidth = Math.max(2.2, dayMark(9, 50) - cvsLeft);
-  const inCvs = Boolean(cur.cvs?.active);
   const breakFill = dry ? (dry.during ? 100 : clamp(((14 - dry.until) / 14) * 100, 6, 100)) : 0;
   const campusBody = `
     <div class="schools">
@@ -509,21 +570,15 @@ function cityHtml(cur) {
   const campusCard = dry
     ? `<details class="cell campus"><summary><header><span>Campus</span><button class="texty" type="button" data-action="dismiss-dry" data-id="${esc(dry.id)}">Hide</button></header>${campusBody}</summary><p>${esc(dry.title)}. ${esc(dry.reason)}</p></details>`
     : `<article class="cell campus"><header><span>Campus</span><span>Calendars</span></header>${campusBody}</article>`;
-  const near = nearest[0];
-  const streetBody = closures == null
-    ? `<b>—</b><p>Closures haven’t loaded</p>`
-    : !near
-      ? `<b>Clear</b><p>No lane closures in 2 mi</p>`
-      : `<b>${esc(shortStreet(near.street))}</b><p>${near.distanceMi} mi away${near.full ? " · full" : ""}</p><p>${closures.length} lane closures in 2 mi</p>`;
   const crowdBody = crowd.primary
     ? `<p class="tag">${esc(crowd.primary.tag)}</p><b>${esc(crowd.primary.word)}</b><p>${esc(crowd.primary.note)}</p>${crowd.secondary ? `<p class="tiny">${esc(crowd.secondary.short)}</p>` : ""}`
     : `<b>Quiet</b><p>No campus let-out or pro game in the next 36 hours</p>`;
   return `<section class="city" aria-label="University City right now">
     ${campusCard}
     <article class="cell light"><header><span>Daylight</span></header>${arcSvg(model)}<p class="arc-labels"><span>${esc(model.rise.hm)}</span><span>set ${esc(model.set.hm)}${esc(model.set.ap.toLowerCase())}</span></p></article>
-    <article class="cell streets"><header><span>Streets</span></header>${streetBody}</article>
+    ${twoHourCell(payNow(parts))}
     <article class="cell crowd"><header><span>Out there</span></header>${crowdBody}</article>
-    <article class="cell cvs"><header><span>CVS</span><span>Est.</span></header><div class="dayline" aria-hidden="true"><i class="cvs-window" style="left:${cvsLeft.toFixed(1)}%;width:${cvsWidth.toFixed(1)}%"></i><i class="nowpin" style="left:${nowMark.toFixed(1)}%"></i></div><b>${esc(cvs.money)}</b><p>${inCvs ? "In the window" : "9:00–9:50 · not this hour"} · ${esc(cvsPayLabel())}</p></article>
+    ${earnCell(parts)}
     <article class="cell scooters"><header><span>Other scooters</span><span>Est.</span></header><b>${esc(compWord)}</b></article>
   </section>`;
 }
@@ -660,7 +715,6 @@ function rainGlance(hours) {
 
 function glanceTiles(cur) {
   const best = state.outlook.windows?.[0];
-  const cvs = cvsGlance();
   const campus = campusGlance(cur);
   const ride = cur.ride || {};
   const plan = state.outlook.rangePlan || {};
@@ -673,7 +727,6 @@ function glanceTiles(cur) {
   const paceSub = plan.miles == null ? "orders / hour" : `${plan.miles} mi · ${plan.hours}h`;
   return [
     tile("Best window", best ? String(best.avg) : "—", best ? `${best.label} · ${best.verdict}` : "Nothing strong soon", best ? { iso: best.start, band: best.band } : { view: "hours" }),
-    tile("CVS", cvs.money, `${cvs.tasks} tasks · 9–9:50`, { band: cur.cvs?.active ? "hot" : "" }),
     tile("Campus", campus.headline, campus.sub, {}),
     tile("Ride", safety, rangeBit, { view: "scooter", band: rideBand }),
     tile("Rain", rain.value, rain.sub, { view: "scooter", band: rain.band }),
@@ -730,7 +783,7 @@ function dryHtml() {
 function cvsHtml(cur) {
   const offer = cur.cvs;
   const logger = showCvsLogger(cur.parts);
-  if (!offer?.active && !logger) return "";
+  if (!showCvsPanel(cur.parts)) return "";
   const today = cur.parts.isoDate;
   const saved = (state.log.cvs || []).find((row) => row.date === today);
   const buttons = [0, 1, 2, 3]
@@ -742,7 +795,9 @@ function cvsHtml(cur) {
   const glance = cvsGlance();
   const status = offer?.active
     ? `${esc(glance.tasks)} tasks · until 9:50 · ${esc(cvsPayLabel())}`
-    : "Past 9:50. Not in the score.";
+    : logger
+      ? "Past 9:50. Not in the score."
+      : "Starts at 9:00. Only until 9:50.";
   return `<section class="cvs-box" aria-label="CVS scans">
     <div class="cvs-top"><h2>CVS</h2><b>${esc(glance.money)}</b></div>
     <p class="tiny">${status}</p>
@@ -809,6 +864,8 @@ function barHtml(h, opts = {}) {
   const bits = [`${when}`, `score ${h.score}`];
   if (opts.weather && temp !== "—") bits.push(temp);
   if (opts.pop && popN != null) bits.push(`rain ${popN}%`);
+  const pay = payAt(h.at);
+  if (pay) bits.push(pay);
   return `<button type="button" class="bar${on}" data-action="bar" data-iso="${esc(h.at)}" data-band="${esc(h.band)}" style="--h:${h.score}" aria-label="${esc(bits.join(", "))}"><b class="bar-score">${h.score}</b>${weather}<span class="bar-track"><i></i></span><em>${esc(when)}</em></button>`;
 }
 
@@ -871,6 +928,37 @@ function lightFold() {
   return `<details class="fold"><summary>Lighter competition</summary>${light.map((w) => `<p><strong>${esc(w.label)} · ${w.avg}</strong></p><p class="tiny">${esc(w.detail)}</p>`).join("")}</details>`;
 }
 
+function payAt(iso) {
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return "";
+  const parts = zonedParts(when);
+  const est = estimatePay(parts.dow, parts.hour * 60 + parts.minute, state.log.shifts);
+  if (!est.ok) return "";
+  const thin = est.thin ? ", thin sample" : "";
+  return `about ${dollars(est.perHour)} per hour estimate, ${dollars(est.low)} to ${dollars(est.high)}${thin}`;
+}
+
+function lookupPayLine(result) {
+  const start = new Date(result.start);
+  if (Number.isNaN(start.getTime())) return "";
+  const shifts = state.log.shifts;
+  const parts = zonedParts(start);
+  const now = estimatePay(parts.dow, parts.hour * 60 + parts.minute, shifts);
+  const laterDate = new Date(start.getTime() + 3600000);
+  const laterParts = zonedParts(laterDate);
+  const later = estimatePay(laterParts.dow, laterParts.hour * 60 + laterParts.minute, shifts);
+  if (!now.ok && !later.ok) return `<p>Too few past dashes started near this window to estimate pay.</p>`;
+  const bits = [];
+  if (now.ok) bits.push(`${formatTime(start)} ${dollars(now.perHour)}/hr`);
+  if (later.ok && new Date(result.end).getTime() - start.getTime() >= 90 * 60000) {
+    bits.push(`${formatTime(laterDate)} ${dollars(later.perHour)}/hr`);
+  }
+  const basis = now.ok
+    ? `${now.thin ? "Thin sample. " : ""}${dollars(now.low)}–${dollars(now.high)} from ${now.n} dashes.`
+    : "";
+  return `<p>Estimate, dash time: ${esc(bits.join(" · "))}. ${esc(basis)}</p>`;
+}
+
 function lookupHtml(result) {
   const range = `About ${result.score}, ±${result.uncertainty}`;
   const span = `${formatTime(new Date(result.start))}–${formatTime(new Date(result.end))}`;
@@ -884,6 +972,7 @@ function lookupHtml(result) {
         <p class="tiny">${esc(range)}</p>
       </div>
     </div>
+    ${lookupPayLine(result)}
     <details class="fold flat">
       <summary>Why this window</summary>
       <p>${esc(result.why || "")}</p>
@@ -928,7 +1017,6 @@ function renderScooter() {
   const sun = sunTimes(parts.year, parts.month, parts.day, HOME.lat, HOME.lon);
   const ride = cur.ride || {};
   const plan = state.outlook.rangePlan || {};
-  const closures = (state.snapshot?.closures || []).slice(0, 6);
   const alerts = (state.weather?.alerts || state.snapshot?.alerts || []).slice(0, 3);
   const aqi = state.weather?.aqi ?? state.snapshot?.aqi;
   const set = splitClock(sun.sunset);
@@ -967,11 +1055,6 @@ function renderScooter() {
       <p class="tiny">Cold-weather loss is an estimate from published lithium-ion behavior, not a test of your scooter. A typical order is about 1.7 miles ridden.</p>
     </details>
     ${alerts.length ? `<section class="block"><h2>Weather alerts</h2>${alerts.map((a) => `<p class="flag"><strong>${esc(a.event)}</strong>${a.headline ? `<span>${esc(a.headline)}</span>` : ""}</p>`).join("")}</section>` : ""}
-    <section class="block">
-      <h2>Closures · 2 mi</h2>
-      ${closures.length ? closures.map((c) => `<p class="flag"><strong>${esc(c.street)}</strong><span>${c.full ? "Full closure" : esc(c.occupancy || "Closure")} · ${c.distanceMi} mi${c.purpose ? ` · ${esc(c.purpose)}` : ""}</span></p>`).join("") : `<p class="cmp">${state.snapshot ? "None in the filtered list." : "Closure feed hasn’t loaded."}</p>`}
-      <p class="tiny">Closures change the ride, not the demand score.</p>
-    </section>
   `;
 }
 
@@ -1507,7 +1590,6 @@ function sourceRows() {
     sourceLine("Pro schedules", snap ? { ok: (snap.games || []).length > 0, at: snap.generatedAt } : null),
     sourceLine("Holidays", snap ? { ok: (snap.holidays || []).length > 0, at: snap.generatedAt } : null),
     sourceLine("Local news", snap ? { ok: !(snap.errors || []).some((e) => /Billy|Triangle|WHYY|6abc|Inquirer/.test(e.source)), at: snap.generatedAt } : null),
-    sourceLine("Street closures", snap ? { ok: !(snap.errors || []).some((e) => e.source === "street-closures"), error: errOf(snap, "street-closures"), at: snap.generatedAt } : null),
   ];
   return rows;
 }
