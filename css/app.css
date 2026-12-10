@@ -330,6 +330,74 @@ body[data-visual="fire"] .hero { animation: bloom 2.8s ease-in-out infinite; }
 .pulse .tiny { display: block; text-align: center; margin-top: 8px; }
 .badge-btn { width: 100%; margin: 0 0 14px; }
 
+.dry {
+  border-radius: 22px;
+  padding: 16px 16px 14px;
+  margin: 4px 0 14px;
+  background:
+    linear-gradient(165deg, rgba(176, 42, 28, 0.72), rgba(48, 12, 8, 0.55));
+  border: 1px solid rgba(255, 170, 130, 0.55);
+  box-shadow: 0 18px 40px rgba(80, 12, 0, 0.35);
+}
+.dry.thin {
+  background:
+    linear-gradient(165deg, rgba(176, 104, 28, 0.62), rgba(42, 22, 8, 0.5));
+  border-color: rgba(255, 196, 120, 0.5);
+}
+.dry-kicker {
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  color: #ffd7c2;
+  margin-bottom: 6px;
+}
+.dry h2 {
+  font-family: Fraunces, serif;
+  font-weight: 560;
+  font-size: 1.65rem;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin-bottom: 8px;
+}
+.dry-when { font-weight: 650; margin-bottom: 6px; }
+.dry p { color: #ffe8dc; line-height: 1.4; }
+.dry .ghost { margin-top: 12px; width: 100%; color: #fff6ef; border-color: rgba(255, 210, 190, 0.4); }
+
+.cvs {
+  border-radius: 20px;
+  padding: 14px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(231, 181, 106, 0.45);
+  background: rgba(231, 181, 106, 0.1);
+}
+.cvs h2 {
+  font-family: Fraunces, serif;
+  font-weight: 560;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+.cvs-pay {
+  font-family: Fraunces, serif;
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
+  margin: 6px 0;
+}
+.cvs p { color: var(--muted); line-height: 1.4; }
+.cvs-log { margin-top: 10px; }
+.cvs-log span { display: block; color: var(--faint); font-size: 0.8rem; margin-bottom: 6px; }
+.cvs-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cvs-btn {
+  min-height: 44px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  font-weight: 650;
+}
+.cvs-btn.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
 .kicker {
   text-align: center;
   font-family: Fraunces, serif;

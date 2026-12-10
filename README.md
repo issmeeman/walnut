@@ -26,6 +26,7 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 | Hospital shift change | Small bumps at 7 AM, 3 PM, and 11 PM. This is a prior for HUP, CHOP, and Penn Presbyterian. It is not a live census. |
 | Weather | Rain, snow, and cold raise ordering. A dry, mild hour in a walkable neighborhood lowers it. Capped around +18 / −6. |
 | Campus | Penn and Drexel term dates. Finals add a little after 8 PM, when people are still on campus studying. Daytime exams are not a demand boost. Reading days add a little, more in the evening. Break subtracts. Both schools on break is the big drop, and it is capped so the hospitals and the neighbors still count. Summer is a smaller dip. |
+| CVS scans | 9:00–9:50 only, from Matthew’s own report. The prior is 2.5 tasks at $10.80 (about $22–$32, usually 2–3). That is +26 on the score before any log. It is not a guarantee, and it is zero after 9:50. Optional counts he saves for a morning pull the estimate, shrunk toward 2.5. |
 | Nearby games | Home events at the Palestra, Franklin Field, the Daskalakis Center, and Penn Park. The largest bump is the 75 minutes after the scheduled end, when people are leaving. |
 | Philly pro teams | Eagles, Sixers, Flyers, and Phillies from ESPN. This is a citywide TV effect. The stadiums are outside the 2-mile radius. |
 | Holidays | Thanksgiving and Christmas pull down. Christmas Eve evening pulls down. New Year’s Eve evening and New Year’s Day midday push up. July 4th afternoon pulls down a little. |
