@@ -293,6 +293,8 @@ function renderNow() {
   const embers = Array.from({ length: 6 }, () => `<i class="ember"></i>`).join("");
   root.innerHTML = `
     ${dryHtml()}
+    <section class="panel score-panel">
+    <h2 class="section-title">Right now</h2>
     <div class="hero" aria-label="Score ${cur.score} out of 100, ${esc(cur.verdict)}">
       ${embers}
       <svg class="gauge" viewBox="0 0 200 200" aria-hidden="true">
@@ -313,25 +315,34 @@ function renderNow() {
     </div>
     <p class="kicker">${esc(cur.kicker)}</p>
     <p class="why">${esc(cur.why)}</p>
+    <div class="pill"><span>${esc(cur.comparison)}</span></div>
+    </section>
     ${cvsHtml(cur)}
     ${pulseHtml(cur)}
-    <div class="pill"><span>${esc(cur.comparison)}</span></div>
-    <div class="banner ${esc(state.outlook.go.action)}">
-      <h2>${esc(state.outlook.go.title)}</h2>
+    <section class="panel call ${esc(state.outlook.go.action)}">
+      <h2 class="section-title">What to do</h2>
+      <p class="call-title">${esc(state.outlook.go.title)}</p>
       <p>${esc(state.outlook.go.detail || "")}</p>
-    </div>
+    </section>
     ${headsHtml(state.outlook.headsUps)}
-    <h2 class="section-title">Next hours</h2>
-    <div class="chart mini">${hours.map((h) => barHtml(h)).join("")}</div>
-    <div class="conf">
-      <div class="conf-row"><span>Confidence ${conf}%</span><span>${esc(formatUpdated(state.clock))}</span></div>
-      <div class="conf-bar"><span style="width:${conf}%"></span></div>
-      <p class="tiny">${esc(confidenceNote(cur))}</p>
-    </div>
-    ${badgeHtml()}
-    <h2 class="section-title">What went into this</h2>
-    <div class="factors">${cur.breakdown.map(factorHtml).join("")}</div>
-    <p class="fine">An estimate from public weather, calendars, and schedules. Not DoorDash’s own demand. Checked every minute. Weather is polled about every 2 minutes.</p>
+    <section class="panel">
+      <h2 class="section-title">Next hours</h2>
+      <div class="chart mini">${hours.map((h) => barHtml(h)).join("")}</div>
+    </section>
+    <section class="panel">
+      <h2 class="section-title">Confidence</h2>
+      <div class="conf">
+        <div class="conf-row"><span>Confidence ${conf}%</span><span>${esc(formatUpdated(state.clock))}</span></div>
+        <div class="conf-bar"><span style="width:${conf}%"></span></div>
+        <p class="tiny">${esc(confidenceNote(cur))}</p>
+      </div>
+      ${badgeHtml()}
+    </section>
+    <section class="panel">
+      <h2 class="section-title">What went into this</h2>
+      <div class="factors">${cur.breakdown.map(factorHtml).join("")}</div>
+      <p class="fine">An estimate from public weather, calendars, and schedules. Not DoorDash’s own demand. Checked every minute. Weather is polled about every 2 minutes.</p>
+    </section>
   `;
 }
 
@@ -345,7 +356,7 @@ function currentDry() {
 function dryHtml() {
   const dry = currentDry();
   if (!dry) return "";
-  return `<section class="dry ${esc(dry.level)}" aria-label="${esc(dry.title)}">
+  return `<section class="panel dry ${esc(dry.level)}" aria-label="${esc(dry.title)}">
     <p class="dry-kicker">${esc(dry.save)}</p>
     <h2>${esc(dry.title)}</h2>
     <p class="dry-when">${esc(dry.countdown)} ${esc(dry.dates)}.</p>
@@ -366,7 +377,7 @@ function cvsHtml(cur) {
       return `<button type="button" class="cvs-btn${on ? " on" : ""}" data-action="cvs" data-count="${count}" aria-pressed="${on ? "true" : "false"}">${count}</button>`;
     })
     .join("");
-  return `<section class="cvs" aria-label="CVS scans">
+  return `<section class="panel cvs" aria-label="CVS scans">
     <h2>CVS scans</h2>
     ${offer?.active ? `<p class="cvs-pay">${esc(offer.line)}</p><p>${esc(offer.detail)}</p>` : `<p>The 9:00–9:50 window is over. The score no longer includes those tasks.</p>`}
     ${logger ? `<div class="cvs-log"><span>How many today?</span><div class="cvs-row">${buttons}</div></div>` : ""}
@@ -382,7 +393,7 @@ function pulseHtml(cur) {
   const saved = current
     ? `<p class="tiny">Saved ${esc(current.label || "")} · ${Math.round(current.userScore)} for this ${(cur.bucket || "").split("-")[1] || "slot"}.</p>`
     : `<p class="tiny">One tap. Saved on this phone, and this stretch moves.</p>`;
-  return `<section class="pulse" aria-label="How is it right now">
+  return `<section class="panel pulse" aria-label="How is it right now">
     <h2>How is it right now?</h2>
     <div class="pulse-row">${buttons}</div>
     ${saved}
@@ -414,7 +425,7 @@ function badgeHtml() {
 function hoursCvsNote() {
   const hit = (state.outlook?.hours || []).some((hour) => (hour.components?.cvs || 0) > 0);
   if (!hit) return "";
-  return `<article class="note"><strong>CVS mornings</strong><p>${esc(cvsForecastLine(state.log.cvs))}</p></article>`;
+  return `<section class="panel"><h2 class="section-title">CVS mornings</h2><p>${esc(cvsForecastLine(state.log.cvs))}</p></section>`;
 }
 
 function hoursDryNote() {
@@ -422,12 +433,12 @@ function hoursDryNote() {
   const stretch = activeDryStretch(iso);
   if (!stretch) return "";
   const dry = describeDry(stretch, iso);
-  return `<article class="note"><strong>${esc(dry.title)}</strong><p>${esc(dry.countdown)} ${esc(dry.dates)}. ${esc(dry.reason)}</p></article>`;
+  return `<section class="panel"><h2 class="section-title">${esc(dry.title)}</h2><p>${esc(dry.countdown)} ${esc(dry.dates)}. ${esc(dry.reason)}</p></section>`;
 }
 
 function headsHtml(items) {
   if (!items?.length) return "";
-  return `<div class="heads">${items.map((h) => `<article class="note"><strong>${esc(h.title)}</strong><p>${esc(h.detail)}</p></article>`).join("")}</div>`;
+  return `<section class="panel"><h2 class="section-title">Heads up</h2><div class="heads">${items.map((h) => `<article class="note"><strong>${esc(h.title)}</strong><p>${esc(h.detail)}</p></article>`).join("")}</div></section>`;
 }
 
 function barHtml(h) {
@@ -454,8 +465,9 @@ function renderHours() {
   root.innerHTML = `
     ${hoursCvsNote()}
     ${hoursDryNote()}
+    <section class="panel">
     <h2 class="section-title">Check a window</h2>
-    <form class="card form" id="lookup-form">
+    <form class="form" id="lookup-form">
       <label>Date<input type="date" data-lookup="date" value="${esc(state.lookup.date)}"></label>
       <div class="row">
         <label>Start<input type="time" data-lookup="start" value="${esc(state.lookup.start)}"></label>
@@ -464,14 +476,21 @@ function renderHours() {
       <button class="primary" type="button" data-action="lookup">See this window</button>
       ${state.lookup.error ? `<p class="err">${esc(state.lookup.error)}</p>` : ""}
     </form>
+    </section>
     ${result ? lookupHtml(result) : ""}
+    <section class="panel">
     <h2 class="section-title">Best blocks</h2>
     ${windows.length ? windows.map((w) => `<article class="window"><strong>${esc(w.label)} · ${w.avg}</strong><p>${esc(w.verdict)} · ${w.hours} hours</p></article>`).join("") : `<p class="why">No strong block in the next two days.</p>`}
-    ${light.length ? `<h2 class="section-title">Lighter competition</h2>${light.map((w) => `<article class="note"><strong>${esc(w.label)} · about ${w.avg}</strong><p>${esc(w.detail)}</p></article>`).join("")}` : ""}
+    </section>
+    ${light.length ? `<section class="panel"><h2 class="section-title">Lighter competition</h2>${light.map((w) => `<article class="note"><strong>${esc(w.label)} · about ${w.avg}</strong><p>${esc(w.detail)}</p></article>`).join("")}</section>` : ""}
+    <section class="panel">
     <h2 class="section-title">48 hours</h2>
     <div class="chart" id="hour-chart">${state.outlook.hours.slice(0, 48).map((h) => barHtml(h)).join("")}</div>
+    </section>
+    <section class="panel">
     <h2 class="section-title">Coming days</h2>
     <div class="days">${days.map((d) => `<article class="card day"><span>${esc(d.label)}</span><b>${d.peak}</b><p>${esc(d.hourLabel)}${d.calendarOnly ? " · calendar only" : ""} · ${Math.round(d.confidence * 100)}%</p></article>`).join("")}</div>
+    </section>
     ${upcomingHtml()}
     ${cityDeskHtml()}
   `;
@@ -486,7 +505,8 @@ function lookupHtml(result) {
   else if (result.leadHours > 48) honesty += " The weather forecast gets less sure with time.";
   else honesty += " Hourly forecast weather is in this.";
   if (result.passed) honesty += " That window has already passed.";
-  return `<article class="lookup-result">
+  return `<article class="panel lookup-result">
+    <h2 class="section-title">This window</h2>
     <div class="big">${result.score}</div>
     <p class="kicker">${esc(result.verdict)}</p>
     <p>${esc(range)}</p>
@@ -503,21 +523,21 @@ function cityDeskHtml() {
   const local = items.filter((h) => /Triangle|Billy Penn|WHYY/i.test(h.source || ""));
   const picked = (local.length ? local : items).slice(0, 3);
   if (!picked.length) return "";
-  return `<h2 class="section-title">Around town</h2>${picked.map((h) => `<article class="note"><strong>${esc(h.source)}</strong><p>${esc(h.title)}</p></article>`).join("")}<p class="fine">Headlines only move the score when they describe a local disruption. Most of them are just context.</p>`;
+  return `<section class="panel"><h2 class="section-title">Around town</h2>${picked.map((h) => `<article class="note"><strong>${esc(h.source)}</strong><p>${esc(h.title)}</p></article>`).join("")}<p class="fine">Headlines only move the score when they describe a local disruption. Most of them are just context.</p></section>`;
 }
 
 function upcomingHtml() {
   const events = (state.snapshot?.events || []).filter((e) => !e.allDay && Date.parse(e.start) > Date.now() - 3600000).slice(0, 4);
   const games = (state.games || state.snapshot?.games || []).filter((g) => Date.parse(g.start) > Date.now() - 3600000).slice(0, 4);
   if (demo === "fire") {
-    return `<h2 class="section-title">Nearby</h2><article class="note"><strong>The Palestra · 33rd & Walnut</strong><p>Penn men's basketball lets out around 7:00 PM in this preview.</p></article>`;
+    return `<section class="panel"><h2 class="section-title">Nearby</h2><article class="note"><strong>The Palestra · 33rd & Walnut</strong><p>Penn men's basketball lets out around 7:00 PM in this preview.</p></article></section>`;
   }
   const rows = [
     ...events.map((e) => `<article class="note"><strong>${esc(e.venue)}</strong><p>${esc(e.title)} · ${esc(formatWhen(new Date(e.start)))}${e.hint ? ` · ${esc(e.hint)}` : ""}</p></article>`),
     ...games.map((g) => `<article class="note"><strong>${esc(g.name)}</strong><p>${esc(formatWhen(new Date(g.start)))} · ${g.phiHome ? "home" : "away"} · citywide, not a campus crowd</p></article>`),
   ];
   if (!rows.length) return "";
-  return `<h2 class="section-title">On the calendar</h2>${rows.join("")}`;
+  return `<section class="panel"><h2 class="section-title">On the calendar</h2>${rows.join("")}</section>`;
 }
 
 function renderScooter() {
@@ -535,14 +555,20 @@ function renderScooter() {
   const alerts = (state.weather?.alerts || state.snapshot?.alerts || []).slice(0, 3);
   const aqi = state.weather?.aqi ?? state.snapshot?.aqi;
   root.innerHTML = `
-    <p class="safety-word">${esc(safetyWord(cur.safety.level))}</p>
-    <p class="why">${esc(cur.safety.label || "")}</p>
+    <section class="panel">
+      <h2 class="section-title">The ride</h2>
+      <p class="safety-word">${esc(safetyWord(cur.safety.level))}</p>
+      <p class="why">${esc(cur.safety.label || "")}</p>
+    </section>
+    <section class="panel">
+      <h2 class="section-title">Conditions</h2>
     <div class="grid2">
       <article class="card metric"><b>${ride.tempF == null ? "—" : Math.round(ride.tempF) + "°"}</b><span>Air temp</span></article>
       <article class="card metric"><b>${ride.feelsLikeF == null ? "—" : ride.feelsLikeF + "°"}</b><span>Feels like while riding</span></article>
       <article class="card metric"><b>${ride.windMph == null ? "—" : Math.round(ride.windMph) + " mph"}</b><span>Wind${ride.gustMph ? `, gusts ${Math.round(ride.gustMph)}` : ""}</span></article>
       <article class="card metric"><b>${aqi == null ? "—" : Math.round(aqi)}</b><span>Air quality</span></article>
     </div>
+    </section>
     <article class="card">
       <h2>Range</h2>
       <p>${esc(plan.advice || "")}</p>
@@ -555,10 +581,12 @@ function renderScooter() {
       <h2>Light</h2>
       <p>Sunrise ${sun.sunrise ? esc(formatTime(sun.sunrise)) : "—"} · Sunset ${sun.sunset ? esc(formatTime(sun.sunset)) : "—"}. Dinner is after dark through the winter.</p>
     </article>
-    ${alerts.length ? `<h2 class="section-title">Weather alerts</h2>${alerts.map((a) => `<article class="note"><strong>${esc(a.event)}</strong><p>${esc(a.headline || "")}</p></article>`).join("")}` : ""}
+    ${alerts.length ? `<section class="panel"><h2 class="section-title">Weather alerts</h2>${alerts.map((a) => `<article class="note"><strong>${esc(a.event)}</strong><p>${esc(a.headline || "")}</p></article>`).join("")}</section>` : ""}
+    <section class="panel">
     <h2 class="section-title">Closures within 2 miles</h2>
     ${closures.length ? closures.map((c) => `<article class="note"><strong>${esc(c.street)}</strong><p>${c.full ? "Full closure" : esc(c.occupancy || "Closure")} · ${c.distanceMi} mi${c.purpose ? ` · ${esc(c.purpose)}` : ""}</p></article>`).join("") : `<p class="why">${state.snapshot ? "No current closures in the filtered list." : "Closure feed hasn’t loaded."}</p>`}
     <p class="fine">Closures affect the ride, not the demand score. Hospital demand around Civic Center is a standing guess, not a live map.</p>
+    </section>
   `;
 }
 
@@ -578,14 +606,18 @@ function renderLog() {
   const streak = currentStreak(shifts);
   if (!state.form) state.form = defaultForm(state.clock);
   root.innerHTML = `
+    <section class="panel">
+    <h2 class="section-title">Your log</h2>
     <div class="grid2">
       <article class="card metric"><b>${streak || "—"}</b><span>Good-shift streak</span></article>
       <article class="card metric"><b>${best == null ? "—" : "$" + best.toFixed(0)}</b><span>Best $/hour</span></article>
     </div>
-    ${rates.length >= 2 ? `<article class="card"><h2>Recent $/hour</h2>${spark(rates)}</article>` : ""}
+    </section>
+    ${rates.length >= 2 ? `<section class="panel"><h2 class="section-title">Recent $/hour</h2>${spark(rates)}</section>` : ""}
     ${daypartStats(shifts)}
+    <section class="panel">
     <h2 class="section-title">${state.editing ? "Edit shift" : "Log a shift"}</h2>
-    <form class="card form" id="shift-form">
+    <form class="form" id="shift-form">
       <label>Started<input type="datetime-local" data-field="start" value="${esc(state.form.start)}"></label>
       <label>Finished<input type="datetime-local" data-field="end" value="${esc(state.form.end)}"></label>
       <div class="row">
@@ -598,18 +630,26 @@ function renderLog() {
       <button class="primary" type="button" data-action="save-shift">${state.editing ? "Update shift" : "Save shift"}</button>
       ${state.editing ? `<button class="ghost" type="button" data-action="cancel-edit">Cancel</button>` : ""}
     </form>
+    </section>
     ${seedHtml()}
     ${pulseListHtml()}
+    <section class="panel">
     <h2 class="section-title">Shifts</h2>
     ${shifts.length ? shifts.map(shiftHtml).join("") : `<p class="why">No shifts yet. After a dash, log what you made, or rate the hour from Now.</p>`}
+    </section>
+    <section class="panel">
     <h2 class="section-title">What it learned</h2>
-    <article class="card">${lines.map((l) => `<p>${esc(l)}</p>`).join("")}</article>
+    ${lines.map((l) => `<p>${esc(l)}</p>`).join("")}
+    </section>
     ${alertsHtml()}
+    <section class="panel">
+    <h2 class="section-title">Backup</h2>
     <div class="row">
       <button class="ghost" type="button" data-action="export">Export log</button>
       <label class="ghost" style="display:grid;place-items:center">Import<input id="import-file" type="file" accept="application/json" hidden></label>
     </div>
     <p class="fine">The log stays on this phone. Export a file if you want a backup. Nothing here is uploaded.</p>
+    </section>
   `;
 }
 
@@ -639,13 +679,13 @@ function seedHtml() {
   const body = active
     ? "In the score. Thursday Dec 10, 2026, about 11:20 AM ET, rated about 30 while out dashing. The model had said 66. This is not one of your saved shifts. A shift or a quick rating for that Thursday lunch replaces it."
     : "Set aside. You already logged that Thursday lunch, so your number is the one in the score. The note stays here and does not overwrite what you saved.";
-  return `<article class="note"><strong>Built-in note</strong><p>${body}</p></article>`;
+  return `<section class="panel"><h2 class="section-title">Built-in note</h2><p>${body}</p></section>`;
 }
 
 function pulseListHtml() {
   const pulses = [...(state.log.pulses || [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   if (!pulses.length) return "";
-  return `<h2 class="section-title">Quick ratings</h2>${pulses.map(pulseRow).join("")}`;
+  return `<section class="panel"><h2 class="section-title">Quick ratings</h2>${pulses.map(pulseRow).join("")}</section>`;
 }
 
 function pulseRow(p) {
@@ -659,8 +699,8 @@ function pulseRow(p) {
 function alertsHtml() {
   const a = state.log.settings.alerts;
   const key = state.pushPublic;
-  return `<h2 class="section-title">Alerts</h2>
-    <form class="card form">
+  return `<section class="panel"><h2 class="section-title">Alerts</h2>
+    <form class="form">
       ${key ? `<button class="primary" type="button" data-action="allow-alerts">Allow alerts</button>` : `<p class="tiny">Background alerts aren’t configured.</p>`}
       ${state.pushStatus ? `<p class="tiny">${esc(state.pushStatus)}</p>` : ""}
       ${state.pushRecord ? `<button class="ghost" type="button" data-action="copy-sub">Copy subscription</button>` : ""}
@@ -674,7 +714,7 @@ function alertsHtml() {
         <label>From<input type="time" data-alert="quietStart" value="${esc(a.quietStart)}"></label>
         <label>To<input type="time" data-alert="quietEnd" value="${esc(a.quietEnd)}"></label>
       </div>
-    </form>`;
+    </form></section>`;
 }
 
 function daypartStats(shifts) {
@@ -694,10 +734,10 @@ function daypartStats(shifts) {
     .slice(0, 3);
   if (!rows.length) return "";
   const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  return `<article class="card"><h2>Your stronger slots</h2>${rows.map((r) => {
+  return `<section class="panel"><h2 class="section-title">Your stronger slots</h2>${rows.map((r) => {
     const [dow, part] = r.bucket.split("-");
     return `<p>${esc(names[dow] || "Slot")} ${esc(part)} · $${r.avg.toFixed(0)}/hr · ${r.n} shift${r.n === 1 ? "" : "s"}</p>`;
-  }).join("")}</article>`;
+  }).join("")}</section>`;
 }
 
 function spark(values) {
@@ -760,8 +800,8 @@ function visualColor(visual, stop) {
     fire: ["#ffd7a8", "#ff4b1f"],
     hot: ["#ffe3a8", "#ff8a1e"],
     good: ["#fff1cf", "#e0b15a"],
-    okay: ["#e7eef6", "#7f93a8"],
-    slow: ["#d5dee8", "#66788c"],
+    okay: ["#f6efe4", "#c4a27a"],
+    slow: ["#e7d7c4", "#8d6b4a"],
     stop: ["#ffd0cc", "#c45050"],
     rough: ["#ffd0b0", "#d06a3a"],
   };
