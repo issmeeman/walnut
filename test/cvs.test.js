@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { academic } from "../js/academic.js";
-import { CVS_PAY, CVS_STORES, cvsAssessment, cvsPointsForTasks, expectedCvsTasks, inCvsWindow, showCvsPanel } from "../js/cvs.js";
+import { CVS_PAY, CVS_STORES, cvsAssessment, cvsPointsForTasks, expectedCvsTasks, inCvsWindow } from "../js/cvs.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, stretchesFrom } from "../js/learn.js";
 import { scoreAt } from "../js/score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "../js/seeds.js";
@@ -88,8 +88,9 @@ test("9:30 AM is lifted by CVS and 11:20 AM is not", () => {
   assert.ok(atNine.score >= 54 && atNine.score <= 70, `9:30 score ${atNine.score}`);
   assert.ok(atEleven.score <= 40, `11:20 score ${atEleven.score}`);
   assert.ok(atNine.score > atEleven.score + 20, `${atNine.score} vs ${atEleven.score}`);
-  assert.equal(atNine.kicker, "CVS scans, from your report.");
-  assert.match(atNine.why, /9:00–9:50|9:50/);
+  assert.equal(atNine.breakdown.find((row) => row.id === "cvs").points, atNine.components.cvs);
+  assert.doesNotMatch(atNine.kicker, /CVS/);
+  assert.doesNotMatch(atNine.why, /9:50/);
   assert.equal(atEleven.verdict === "Good", false);
   const sum = atNine.breakdown.reduce((total, row) => total + row.points, 0);
   assert.equal(sum, atNine.score);
@@ -100,12 +101,22 @@ test("CVS pay and store count stay at the reported prior", () => {
   assert.equal(CVS_STORES, 3);
 });
 
-test("the Now CVS panel is only near the morning window", () => {
-  const parts = (h, mi) => zonedParts(at(2026, 12, 10, h, mi));
-  assert.equal(showCvsPanel(parts(8, 14)), false);
-  assert.equal(showCvsPanel(parts(8, 15)), true);
-  assert.equal(showCvsPanel(parts(9, 30)), true);
-  assert.equal(showCvsPanel(parts(10, 40)), true);
-  assert.equal(showCvsPanel(parts(11, 0)), false);
-  assert.equal(showCvsPanel(parts(17, 3)), false);
+test("9:20 AM keeps the same CVS points and the screens do not remind", () => {
+  for (const minute of [0, 20, 50]) {
+    const when = at(2026, 12, 10, 9, minute);
+    const scored = scoreAt(when, context(when));
+    const offer = cvsAssessment(zonedParts(when), []);
+    assert.equal(scored.components.cvs, offer.points);
+    assert.equal(offer.points, 26);
+    assert.equal(scored.breakdown.find((row) => row.id === "cvs").points, 26);
+  }
+  const after = at(2026, 12, 10, 9, 51);
+  assert.equal(scoreAt(after, context(after)).components.cvs, 0);
+  const before = at(2026, 12, 10, 8, 59);
+  assert.equal(scoreAt(before, context(before)).components.cvs, 0);
+
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const outlook = readFileSync(new URL("../js/outlook.js", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /cvs-box|CVS 9:00|Tasks today|Out for the CVS/);
+  assert.doesNotMatch(outlook, /Out for the CVS/);
 });

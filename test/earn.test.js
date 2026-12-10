@@ -115,6 +115,6 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v12/);
+  assert.match(sw, /walnut-shell-v13/);
   assert.match(sw, /js\/earn\.js/);
 });

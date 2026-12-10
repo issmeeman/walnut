@@ -637,11 +637,6 @@ export function scoreAt(date, ctx) {
   } else if (stretch.points) {
     why = "Your rating for this stretch is in the number.";
   }
-  if (actual.cvs?.active) {
-    celebrate = false;
-    why = `${actual.cvs.line} Only until 9:50.`;
-    kicker = "CVS scans, from your report.";
-  }
   const delta = score - typicalScore;
   const roundedDelta = Math.round(delta);
   const when = season ? `${day} ${season}` : day;

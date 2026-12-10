@@ -6,8 +6,8 @@ The score is an **estimate from public proxies**. DoorDash does not publish live
 
 ## What you see
 
-- **Now.** A dusk-to-dawn sky behind a large score, then a bird’s-eye of University City. The per-hour estimate sits beside the daylight arc, on the first screen. Below that: campus, the next event or pro game, what the next two hours add up to, and an estimate of other scooters. The CVS window shows on this screen only from 8:15 through 10:59. Next hours are a curve with a score on every bar. Tap an hour for that window’s score and pay estimate. Tap the per-hour tile for the following hours. Longer notes open with a tap.
-- **Hours.** The next 48 hours, each bar labeled with its score, the best blocks, coming days, and a window lookup (a date and a start and end, or tap an hour). The lookup includes the dash-time pay estimate. Calendar, headlines, and lighter-competition notes open with a tap. CVS mornings stay listed here when they fall in the forecast.
+- **Now.** A dusk-to-dawn sky behind a large score, then a bird’s-eye of University City. The per-hour estimate sits beside the daylight arc, on the first screen. Below that: campus, the next event or pro game, what the next two hours add up to, and an estimate of other scooters. Next hours are a curve with a score on every bar. Tap an hour for that window’s score and pay estimate. Tap the per-hour tile for the following hours. Longer notes open with a tap.
+- **Hours.** The next 48 hours, each bar labeled with its score, the best blocks, coming days, and a window lookup (a date and a start and end, or tap an hour). The lookup includes the dash-time pay estimate. Calendar, headlines, and lighter-competition notes open with a tap.
 - **Scooter.** Ride call from weather, wind, temperature, and daylight. Temperature, feels-like, wind, air quality, sunset and sunrise, and range. Demand stays on Now.
 - **Log.** Start, end, optional earnings, optional order count, and your own 0–100. Edit, delete, export, and import. The log stays on the phone.
 
@@ -54,7 +54,7 @@ A shift logged on the phone, with earnings and a start and end, joins the pool. 
 
 Next 2 hr, below that pair, adds this hour’s estimate to the next hour’s and spells out both pieces, such as “$36 this hour + $40 at 6p.” Tap the per-hour tile for the following hours. Tap a bar on Next hours and the Hours lookup repeats the estimate for that window.
 
-CVS photo tasks stay a morning feature: $10.80 a task, up to 3 stores. The Now screen shows that panel from 8:15 AM through 10:59 AM. It is not left up for the rest of the day. The Hours screen still names a morning that includes the window.
+CVS photo tasks stay in the score from 9:00–9:50 AM: $10.80 a task, up to 3 stores. The screens do not post a reminder of that window. Opening “What went into” this score still lists the CVS points when they are in the number.
 
 ## Learning
 

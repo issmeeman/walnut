@@ -1,5 +1,4 @@
 import { academic } from "./academic.js";
-import { CVS_PAY, cvsRange, expectedCvsTasks, showCvsLogger, showCvsPanel } from "./cvs.js";
 import { clockLabel, dollars, estimatePay, payHours } from "./earn.js";
 import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
@@ -75,7 +74,7 @@ function fillHours(center, wx, span = 80) {
 
 function demoContext() {
   if (demo === "cvs") {
-    const clock = zonedTimeToUtc(2026, 12, 10, 9, 30);
+    const clock = zonedTimeToUtc(2026, 12, 10, 9, 20);
     return {
       clock,
       ctx: baseContext(clock, fillHours(clock, clearWx(40)), { events: [], games: [], holidays: [] }),
@@ -316,7 +315,6 @@ function renderNow() {
       ${curveChart(hours, { weather: true, pop: showPop, id: "curve-now" })}
     </section>
     ${cityHtml(cur)}
-    ${cvsHtml(cur)}
     <section class="block">
       <h2>Coming days</h2>
       <div class="dayrow">${(state.outlook.days || []).slice(0, 5).map((d) => dayPill(d)).join("")}</div>
@@ -658,17 +656,6 @@ function wxRowHtml(ride) {
   </div>`;
 }
 
-function cvsPayLabel() {
-  return `$${Number(CVS_PAY).toFixed(2)}`;
-}
-
-function cvsGlance() {
-  const range = cvsRange(expectedCvsTasks(state.log.cvs || []));
-  const money = range.lowPay === range.highPay ? `$${range.lowPay}` : `$${range.lowPay}–$${range.highPay}`;
-  const tasks = range.lowN === range.highN ? `${range.lowN}` : `${range.lowN}–${range.highN}`;
-  return { money, tasks };
-}
-
 function campusGlance(cur) {
   const penn = cur.penn;
   const drexel = cur.drexel;
@@ -765,32 +752,6 @@ function dryHtml() {
   </details>`;
 }
 
-function cvsHtml(cur) {
-  const offer = cur.cvs;
-  const logger = showCvsLogger(cur.parts);
-  if (!showCvsPanel(cur.parts)) return "";
-  const today = cur.parts.isoDate;
-  const saved = (state.log.cvs || []).find((row) => row.date === today);
-  const buttons = [0, 1, 2, 3]
-    .map((count) => {
-      const on = saved?.count === count;
-      return `<button type="button" class="cvs-btn${on ? " on" : ""}" data-action="cvs" data-count="${count}" aria-pressed="${on ? "true" : "false"}">${count}</button>`;
-    })
-    .join("");
-  const glance = cvsGlance();
-  const status = offer?.active
-    ? `${esc(glance.tasks)} tasks · until 9:50 · ${esc(cvsPayLabel())}`
-    : logger
-      ? "Past 9:50. Not in the score."
-      : "Starts at 9:00. Only until 9:50.";
-  return `<section class="cvs-box" aria-label="CVS scans">
-    <div class="cvs-top"><h2>CVS</h2><b>${esc(glance.money)}</b></div>
-    <p class="tiny">${status}</p>
-    ${logger ? `<div class="cvs-log"><span>Tasks today</span><div class="cvs-row">${buttons}</div></div>` : ""}
-    ${offer?.detail ? `<details class="fold flat"><summary>How this pay is counted</summary><p>${esc(offer.detail)}</p></details>` : ""}
-  </section>`;
-}
-
 function pulseHtml(cur) {
   const current = activePulse(cur);
   const buttons = PULSE_CHOICES.map((choice) => {
@@ -818,13 +779,6 @@ function badgeHtml() {
   if (Notification.permission === "granted") return "";
   if (Notification.permission === "denied") return `<p class="fine">The icon badge is off in Settings.</p>`;
   return `<button class="ghost badge-btn" type="button" data-action="badge">Show the score on the icon</button>`;
-}
-
-function hoursCvsNote() {
-  const hit = (state.outlook?.hours || []).some((hour) => (hour.components?.cvs || 0) > 0);
-  if (!hit) return "";
-  const glance = cvsGlance();
-  return `<p class="flag">CVS 9:00–9:50 · ${esc(glance.money)} · ${esc(glance.tasks)} tasks at ${esc(cvsPayLabel())}</p>`;
 }
 
 function hoursDryNote() {
@@ -871,7 +825,6 @@ function renderHours() {
   const days = state.outlook.days || [];
   root.innerHTML = `
     ${hoursDryNote()}
-    ${hoursCvsNote()}
     ${result ? lookupHtml(result) : ""}
     <section class="block">
       <h2>48 hours</h2>
@@ -1647,13 +1600,6 @@ function bind() {
     } else if (action === "dismiss-dry") {
       const iso = zonedParts(state.clock).isoDate;
       state.log.settings.dryDismissed = { id: el.dataset.id, on: iso };
-      saveLog(state.log);
-      recompute();
-    } else if (action === "cvs") {
-      const count = Number(el.dataset.count);
-      const iso = zonedParts(state.clock).isoDate;
-      const rest = (state.log.cvs || []).filter((row) => row.date !== iso);
-      state.log.cvs = [...rest, { date: iso, count }];
       saveLog(state.log);
       recompute();
     } else if (action === "sources") {
