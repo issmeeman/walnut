@@ -60,7 +60,7 @@ test("a future window reports a lower confidence than right now", () => {
   assert.ok(far.uncertainty > near.uncertainty);
   assert.ok(near.score > 60);
   const bare = confidenceFor(context, 0, false);
-  assert.ok(bare < 0.85);
+  assert.ok(bare < 0.2, `empty confidence ${bare}`);
 });
 
 test("calendar-only hours past the forecast say the weather is missing", () => {

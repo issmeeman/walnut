@@ -1,5 +1,5 @@
 import { periodOn } from "./academic.js";
-import { applyLearning, EMPTY_LEARNING } from "./learn.js";
+import { applyLearning, EMPTY_LEARNING, stretchAdjust } from "./learn.js";
 import { HOME, clamp, finite } from "./util.js";
 import { bucketKey, DAY_NAMES, zonedParts } from "./time.js";
 import { ridingFeelsLike } from "./sun.js";
@@ -156,7 +156,10 @@ function schoolPoints(period, hour) {
   const late = hour >= 20 || hour < 2;
   switch (period.kind) {
     case "finals":
-      return late ? 4 : 2;
+      // Exams take the class-change rush off the street. Daytime is not a
+      // demand boost. The part that holds up is late, when people are still
+      // on campus studying and ordering in.
+      return late ? 4 : 0;
     case "reading":
       return hour >= 18 ? 2 : 1;
     case "break":
@@ -523,6 +526,45 @@ function rawComponents(date, ctx, typical) {
   return { parts, wx, campus, holiday, weather, competition, friction, local, pro, news, pay, components, softened };
 }
 
+const CAUTION = 40;
+
+export function externalSignal(components) {
+  const campus = components.campus || 0;
+  // A campus boost is still a prior. A campus drop (break, summer) is evidence
+  // the neighborhood is thinner. Weather, games, holidays, and news are evidence.
+  return (
+    Math.abs(components.weather || 0) +
+    Math.abs(components.local || 0) +
+    Math.abs(components.pro || 0) +
+    Math.abs(components.holiday || 0) +
+    Math.abs(components.news || 0) +
+    Math.max(0, -campus)
+  );
+}
+
+export function shapeTrust(dow, hour) {
+  if (hour >= 17 && hour <= 20) return dow === 5 || dow === 6 ? 0.9 : 0.78;
+  if ((dow === 5 || dow === 6) && (hour >= 21 || hour < 2)) return 0.82;
+  if (hour >= 2 && hour <= 5) return 0.88;
+  if (hour >= 11 && hour <= 13) return 0.22;
+  if (hour >= 14 && hour < 17) return 0.4;
+  if (hour >= 7 && hour < 10) return 0.5;
+  return 0.45;
+}
+
+export function unconfirmedAdjustment(parts, components, learning) {
+  const personal = learning?.bucketN?.[bucketKey(parts)] || 0;
+  if (personal >= 0.5) return { points: 0, trust: 1, thin: false };
+  const signal = externalSignal(components);
+  if (signal >= 10) return { points: 0, trust: 1, thin: false };
+  const shape = shapeTrust(parts.dow, parts.hour);
+  const trust = shape + (1 - shape) * Math.min(1, signal / 10);
+  const baseline = components.baseline || 0;
+  const adjusted = Math.round(CAUTION + (baseline - CAUTION) * trust);
+  const points = adjusted - baseline;
+  return { points, trust, thin: points !== 0 };
+}
+
 export function scoreAt(date, ctx) {
   const context = ctx || {};
   const learning = context.learning || EMPTY_LEARNING;
@@ -531,23 +573,61 @@ export function scoreAt(date, ctx) {
   const bucket = bucketKey(actual.parts);
   const applied = applyLearning(actual.components, bucket, learning);
   const typicalApplied = applyLearning(typical.components, bucket, learning);
-  const score = clamp(applied.sum, 0, 100);
-  const typicalScore = clamp(typicalApplied.sum, 0, 100);
+  const unconfirmed = unconfirmedAdjustment(actual.parts, actual.components, learning);
+  const typicalUnconfirmed = unconfirmedAdjustment(typical.parts, typical.components, learning);
+  const preStretch = applied.sum + unconfirmed.points;
+  const typicalPre = typicalApplied.sum + typicalUnconfirmed.points;
+  const stretch = stretchAdjust(date, actual.parts, learning.stretches, preStretch);
+  const typicalStretch = stretchAdjust(date, typical.parts, learning.stretches, typicalPre);
+  const rawSum = preStretch + stretch.points;
+  const typicalRaw = typicalPre + typicalStretch.points;
+  const score = clamp(rawSum, 0, 100);
+  const typicalScore = clamp(typicalRaw, 0, 100);
   const activeClosures = (context.closures || []).filter((c) => closureActive(c, date.getTime()));
   const safety = safetyFor(actual.wx, activeClosures, context.aqi, context.alerts, date);
   const visual = visualFor(score, safety.level);
   const band = bandFor(score);
   const rows = breakdownRows(applied, actual, learning);
-  if (applied.sum !== score) {
+  if (unconfirmed.points) {
+    rows.push({
+      id: "unconfirmed",
+      label: "No live read",
+      points: unconfirmed.points,
+      detail: "No DoorDash volume, and no rating saved for this day and time slot. The weekday curve is pulled toward the middle so it is not shown as a sure thing.",
+    });
+  }
+  if (stretch.points) {
+    rows.push({
+      id: "stretch",
+      label: stretch.builtin ? "Built-in note, this stretch" : "Your read, this stretch",
+      points: stretch.points,
+      detail: stretch.builtin
+        ? "Thursday Dec 10, 2026, about 11:20 AM ET, rated about 30. It is not in the saved log, and it steps aside when you log this slot."
+        : "From the quick rating or shift score you saved for this stretch.",
+    });
+  }
+  if (rawSum !== score) {
     rows.push({
       id: "cap",
-      label: applied.sum > 100 ? "Capped at 100" : "Held at 0",
-      points: score - applied.sum,
+      label: rawSum > 100 ? "Capped at 100" : "Held at 0",
+      points: score - rawSum,
       detail: "The pieces add past the 0–100 scale.",
     });
   }
   const season = seasonPhrase(actual.campus.penn, actual.campus.drexel);
   const day = DAY_NAMES[actual.parts.dow];
+  let why = whyText(visual, applied.scaled, actual.campus, actual.local.notes, actual.pro.notes, actual.holiday.label);
+  let kicker = kickerFor(visual);
+  let celebrate = visual === "fire" || visual === "hot";
+  if (unconfirmed.thin) {
+    celebrate = false;
+    why = "No live orders in this. It's the usual shape for the hour, held back so a bare guess isn't a green light.";
+    kicker = score >= 50 ? "Usual pattern only." : "Not a reason to head out.";
+  } else if (stretch.points && stretch.builtin) {
+    why = "Built-in note from Thursday Dec 10, about 11:20 AM: this stretch was about 30. It counts until you log the slot yourself.";
+  } else if (stretch.points) {
+    why = "Your rating for this stretch is in the number.";
+  }
   const delta = score - typicalScore;
   const roundedDelta = Math.round(delta);
   const when = season ? `${day} ${season}` : day;
@@ -570,9 +650,10 @@ export function scoreAt(date, ctx) {
     band,
     visual,
     verdict: visual === "stop" ? "Don't ride" : visual === "rough" ? "Rough ride" : verdictFor(band),
-    kicker: kickerFor(visual),
-    why: whyText(visual, applied.scaled, actual.campus, actual.local.notes, actual.pro.notes, actual.holiday.label),
-    celebrate: visual === "fire" || visual === "hot",
+    kicker,
+    why,
+    celebrate,
+    unconfirmed: unconfirmed.thin,
     confidence: null,
     weatherMissing: !actual.wx,
     safety,
@@ -639,9 +720,11 @@ function breakdownRows(applied, actual, learning) {
   if (applied.bucketPoints) {
     rows.push({
       id: "bucket",
-      label: "Your history this slot",
+      label: learning.seedActive ? "This slot's correction" : "Your history this slot",
       points: applied.bucketPoints,
-      detail: "Learned from shifts you logged in this day and daypart.",
+      detail: learning.seedActive
+        ? "Includes a built-in note from Thursday Dec 10, 2026, about 11:20 AM ET, rated about 30. It is not a saved shift, and it drops out of any Thursday lunch you log yourself."
+        : "Learned from shifts and quick ratings you saved for this day and daypart.",
     });
   }
   if (applied.offset) {

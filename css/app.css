@@ -277,6 +277,38 @@ body[data-visual="fire"] .hero { animation: bloom 2.8s ease-in-out infinite; }
   to { transform: scale(1.35); opacity: 0; }
 }
 
+.pulse { margin: 2px 0 14px; }
+.pulse h2 {
+  font-family: Fraunces, serif;
+  font-weight: 520;
+  font-size: 1.2rem;
+  text-align: center;
+  letter-spacing: -0.02em;
+  margin-bottom: 8px;
+}
+.pulse-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.pulse-btn {
+  min-height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.28);
+  padding: 8px 2px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.pulse-btn.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--ink);
+}
+.pulse .tiny { display: block; text-align: center; margin-top: 8px; }
+.badge-btn { width: 100%; margin: 0 0 14px; }
+
 .kicker {
   text-align: center;
   font-family: Fraunces, serif;

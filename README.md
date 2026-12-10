@@ -25,7 +25,7 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 | Weekday and hour | Lunch and dinner are the base. Friday and Saturday evenings run hotter. Mid-afternoon and deep night run cold. University City Saturdays get a late bump. |
 | Hospital shift change | Small bumps at 7 AM, 3 PM, and 11 PM. This is a prior for HUP, CHOP, and Penn Presbyterian. It is not a live census. |
 | Weather | Rain, snow, and cold raise ordering. A dry, mild hour in a walkable neighborhood lowers it. Capped around +18 / −6. |
-| Campus | Penn and Drexel term dates. Finals and reading days add a little, more after 8 PM. Break subtracts. Both schools on break is the big drop, and it is capped so the hospitals and the neighbors still count. Summer is a smaller dip. |
+| Campus | Penn and Drexel term dates. Finals add a little after 8 PM, when people are still on campus studying. Daytime exams are not a demand boost. Reading days add a little, more in the evening. Break subtracts. Both schools on break is the big drop, and it is capped so the hospitals and the neighbors still count. Summer is a smaller dip. |
 | Nearby games | Home events at the Palestra, Franklin Field, the Daskalakis Center, and Penn Park. The largest bump is the 75 minutes after the scheduled end, when people are leaving. |
 | Philly pro teams | Eagles, Sixers, Flyers, and Phillies from ESPN. This is a citywide TV effect. The stadiums are outside the 2-mile radius. |
 | Holidays | Thanksgiving and Christmas pull down. Christmas Eve evening pulls down. New Year’s Eve evening and New Year’s Day midday push up. July 4th afternoon pulls down a little. |
@@ -36,7 +36,9 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 
 Ice, heavy snow, extreme cold, or very high gusts do **not** get a celebratory screen. The demand number can still be high. The verdict switches to **Don’t ride**.
 
-Confidence starts around 33% with no shifts logged and can rise toward about 80% as the log fills in. It never hits 100, because the model never sees DoorDash’s orders. A lookup further than a few hours out is marked down again, and past the hourly forecast it says the score is calendar-only.
+With no ratings saved, confidence sits around 12%. Live weather does not count as evidence of orders. One rating in the current day and time slot lifts that hour into the mid-20s. A long log can rise toward about 75%. It never hits 100, because the model never sees DoorDash’s orders. A lookup further than a few hours out is marked down again, and past the hourly forecast it says the score is calendar-only.
+
+A bare weekday curve is not shown as a sure thing. Lunch and the quiet hours are pulled toward the middle until something else is in the number: bad weather, a game, a holiday, a campus shutdown, or a rating for that slot. The words under the score do not say to head out on that guess. Dinner keeps more of its usual shape, and the line still says when that shape is only a pattern.
 
 ## Learning
 
@@ -44,13 +46,16 @@ Shift logs live in `localStorage` under `walnut.v1`. Export writes `walnut-shift
 
 When you save a shift, Walnut stores the pre-learning factor mix for those hours (live weather if it has it, otherwise Open-Meteo’s archive). Your outcome is your 0–100 if you gave one, blended with earnings per hour if you entered both. Earnings alone use a prior map ($18/hr ≈ 58, $24/hr ≈ 76, $32/hr ≈ 90). That map is a starting assumption, not a DoorDash statistic. Order count alone is a weaker signal.
 
-The fit is recomputed from the whole log every time:
+The fit is recomputed from the whole log every time. Quick ratings on Now are stored with the shifts, on the phone, and the latest one for a day and slot is the one that counts.
 
 - Each factor’s weight is a through-origin regression of your residual on that factor, shrunk hard toward the default (prior strength 12) and clamped to 0.65–1.35. One odd shift barely moves it.
-- Each weekday daypart (Thursday dinner, and so on) gets an additive bias, shrunk with prior strength 12 and clamped to ±8.
-- A global offset catches a consistent high or low, shrunk with prior strength 18 and clamped to ±8.
+- Each weekday daypart (Thursday lunch, Thursday dinner, and so on) gets an additive bias. One rating moves that slot: prior strength 0.5, clamped to ±36. A second and third rating pull it the rest of the way. It does not wait for eight shifts.
+- The same rating also pulls the next few hours of that same stretch toward the number you just gave, so the live score moves while you are still out.
+- A global offset catches a consistent high or low, shrunk with prior strength 18 and clamped to ±8, so one lunch cannot drag every hour.
 
-The Log tab says this in plain language, and it says when the log is still too thin to matter (about 8 shifts).
+A built-in note is included until you log that slot yourself: Thursday Dec 10, 2026, about 11:20 AM ET, rated about 30, while the old model said 66. It is labeled in the log. It is not written into your saved shifts, and a shift or a quick rating for that Thursday lunch replaces it.
+
+The Log tab says this in plain language.
 
 ## Scooter extras
 
@@ -97,8 +102,9 @@ If the phone is offline, the service worker serves the last cached page and the 
 
 The app is an installable PWA: `manifest.webmanifest`, 192 and 512 icons, a maskable icon, `apple-touch-icon`, `display: standalone`, and a service worker.
 
-- While Walnut is open, it sets `document.title` to the score, draws a small favicon with the number, and calls `navigator.setAppBadge(score)`.
-- **iOS will not change the Home Screen icon image.** The badge is a number on that icon, and only after notification permission.
+- The Home Screen name is **Walnut** in the manifest `name` and `short_name`, the document title, `apple-mobile-web-app-title`, and `application-name`. The page does not rewrite the document title. iOS snapshots the name when the icon is added, and a rewritten title is what the Add sheet falls back to if the manifest is slow. Nothing in this project is named Walnut-Optimizer.
+- While Walnut is open, it draws a small favicon with the number and calls `navigator.setAppBadge(score)`. **Show the score on the icon** asks for notification permission, which is what iOS requires before a badge can appear. Push keys are not required for that.
+- **iOS will not change the Home Screen icon image.** The badge is a number on that icon, and only after notification permission, on an installed web app.
 - The badge updates while the app is open, and when a push arrives. It does **not** tick every minute in the background. iOS does not deliver silent web pushes reliably, so a background update only happens when an alert is actually sent.
 
 Push is optional and costs nothing if you use the GitHub Action as the sender. It is off until you add keys. There is no tutorial in the app. The Alerts section has the permission button iOS requires, the toggles, and quiet hours.

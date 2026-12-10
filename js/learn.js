@@ -1,5 +1,5 @@
 import { clamp, finite } from "./util.js";
-import { DAY_NAMES } from "./time.js";
+import { DAY_NAMES, daypart, zonedParts } from "./time.js";
 
 export const FACTORS = [
   "weather",
@@ -24,8 +24,11 @@ export const EMPTY_LEARNING = {
 };
 
 const PRIOR_SCALE = 12;
-const PRIOR_BUCKET = 12;
+const PRIOR_BUCKET = 0.5;
+const BUCKET_LIMIT = 36;
 const PRIOR_OFFSET = 18;
+const STRETCH_PULL = 0.75;
+const STRETCH_MS = 3 * 3600000;
 
 export function earningsToScore(perHour) {
   const anchors = [
@@ -135,7 +138,7 @@ export function deriveLearning(shifts) {
   for (const [key, pairs] of byBucket) {
     const { mean, n } = weightedMean(pairs);
     const shrink = n / (n + PRIOR_BUCKET);
-    bucketBias[key] = Math.round(clamp(shrink * mean, -8, 8) * 10) / 10;
+    bucketBias[key] = Math.round(clamp(shrink * mean, -BUCKET_LIMIT, BUCKET_LIMIT) * 10) / 10;
     bucketN[key] = Math.round(n * 10) / 10;
   }
 
@@ -183,14 +186,20 @@ export function explainLearning(learning) {
   const lines = [];
   const n = learning?.n || 0;
   if (n < 1) {
-    lines.push("Nothing in the log yet. A shift with your score or your earnings gives the model something to learn.");
+    lines.push("Nothing in the log yet. A shift with your score or your earnings, or a quick rating on Now, gives the model something to learn.");
     return lines;
   }
-  const shown = n === 1 ? "1 shift is" : `${n} shifts are`;
-  if (n < 8) {
-    lines.push(`${shown} in the log. The score still mostly follows the defaults. It starts leaning on your numbers after about 8 shifts.`);
+  if (learning.seedActive && n < 2) {
+    lines.push("A built-in note is in the fit. It is not a shift saved on this phone. Rate the slot, or log it, and your number replaces that note.");
+  } else if (n < 4) {
+    const shown = n === 1 ? "1 rating is" : `${n} ratings are`;
+    lines.push(`${shown} in the fit. That day and time slot moves right away. Weather weights stay near the defaults until the log is deeper.`);
   } else {
-    lines.push(`${shown} in the fit. Your log now moves the score, still pulled toward the defaults so one odd night can't take over.`);
+    const shown = `${n} ratings are`;
+    lines.push(`${shown} in the fit. Your log moves the score, still pulled a little toward the defaults so one odd tap can't take over every hour.`);
+  }
+  if (learning.seedActive && n >= 2) {
+    lines.push("The built-in Thursday Dec 10 late-morning note is still in the Thursday lunch slot, beside anything else you saved for other Thursdays.");
   }
   for (const [k, scale] of Object.entries(learning.factorScale || {})) {
     if (!Number.isFinite(scale) || Math.abs(scale - 1) < 0.08) continue;
@@ -201,7 +210,7 @@ export function explainLearning(learning) {
   }
   for (const [bucket, bias] of Object.entries(learning.bucketBias || {})) {
     if (!Number.isFinite(bias) || Math.abs(bias) < 3) continue;
-    if ((learning.bucketN?.[bucket] || 0) < 3) continue;
+    if ((learning.bucketN?.[bucket] || 0) < 0.5) continue;
     const [dow, part] = bucket.split("-");
     const day = DAY_NAMES[Number(dow)] || "That slot";
     const dir = bias > 0 ? "higher" : "lower";
@@ -216,4 +225,89 @@ export function explainLearning(learning) {
     );
   }
   return lines;
+}
+
+function isoOf(row) {
+  if (row.isoDate) return row.isoDate;
+  const raw = row.at || row.start;
+  if (!raw) return "";
+  const t = new Date(raw);
+  if (Number.isNaN(t.getTime())) return "";
+  return zonedParts(t).isoDate;
+}
+
+function slotKey(row) {
+  return `${isoOf(row)}|${row.bucket || ""}`;
+}
+
+function timeCovered(shifts, isoAt) {
+  const t = Date.parse(isoAt);
+  if (!Number.isFinite(t)) return false;
+  return shifts.some((s) => {
+    const a = Date.parse(s.start);
+    const b = Date.parse(s.end);
+    return Number.isFinite(a) && Number.isFinite(b) && t >= a && t < b;
+  });
+}
+
+export function assembleLearningShifts(shifts, pulses, builtins) {
+  const usableShifts = (shifts || []).filter(
+    (s) => s && s.components && Number.isFinite(s.structural) && (s.weight || 0) > 0
+  );
+  const shiftSlots = new Set(usableShifts.map(slotKey));
+  const bySlot = new Map();
+  const sortedPulses = [...(pulses || [])]
+    .filter((p) => p && p.components && Number.isFinite(p.structural) && (p.weight || 0) > 0 && p.at)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  for (const pulse of sortedPulses) {
+    if (shiftSlots.has(slotKey(pulse))) continue;
+    if (timeCovered(usableShifts, pulse.at)) continue;
+    bySlot.set(slotKey(pulse), { ...pulse, builtin: false });
+  }
+  const rows = [...usableShifts.map((s) => ({ ...s, builtin: false })), ...bySlot.values()];
+  const covered = new Set(rows.map(slotKey));
+  const builtinRows = [];
+  for (const seed of builtins || []) {
+    if (!seed?.components || !(seed.weight > 0) || !seed.at) continue;
+    if (covered.has(slotKey(seed))) continue;
+    if (rows.some((row) => row.id && row.id === seed.id)) continue;
+    if (timeCovered(usableShifts, seed.at)) continue;
+    builtinRows.push({ ...seed, builtin: true });
+    covered.add(slotKey(seed));
+  }
+  return {
+    rows: [...rows, ...builtinRows],
+    seedActive: builtinRows.length > 0,
+  };
+}
+
+export function stretchesFrom(rows) {
+  return (rows || [])
+    .filter((row) => Number.isFinite(row.userScore))
+    .map((row) => ({
+      at: row.at || row.start,
+      end: row.end || null,
+      bucket: row.bucket,
+      isoDate: isoOf(row),
+      userScore: row.userScore,
+      builtin: Boolean(row.builtin),
+    }));
+}
+
+export function stretchAdjust(date, parts, stretches, currentSum) {
+  const bucket = `${parts.dow}-${daypart(parts.hour)}`;
+  const hit = (stretches || [])
+    .filter((stretch) => {
+      if (stretch.bucket !== bucket || stretch.isoDate !== parts.isoDate) return false;
+      const at = Date.parse(stretch.at);
+      if (!Number.isFinite(at) || !Number.isFinite(stretch.userScore)) return false;
+      const end = stretch.end ? Date.parse(stretch.end) : at + STRETCH_MS;
+      const start = stretch.end ? Date.parse(stretch.start || stretch.at) : at - 20 * 60000;
+      const t = date.getTime();
+      return t >= start && t <= end;
+    })
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .pop();
+  if (!hit) return { points: 0, builtin: false };
+  return { points: Math.round((hit.userScore - currentSum) * STRETCH_PULL), builtin: Boolean(hit.builtin) };
 }

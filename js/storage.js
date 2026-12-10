@@ -7,6 +7,7 @@ const PUSH = "walnut.push";
 export function defaultLog() {
   return {
     shifts: [],
+    pulses: [],
     settings: {
       usualRangeMi: 18,
       alerts: { ...DEFAULT_PREFS },
@@ -48,6 +49,7 @@ export function loadLog() {
     const base = defaultLog();
     return {
       shifts: Array.isArray(parsed.shifts) ? parsed.shifts : [],
+      pulses: Array.isArray(parsed.pulses) ? parsed.pulses : [],
       settings: {
         usualRangeMi: Number(parsed.settings?.usualRangeMi) || 18,
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },
@@ -95,6 +97,7 @@ export function exportPayload(log) {
     exportedAt: new Date().toISOString(),
     settings: log.settings,
     shifts: log.shifts,
+    pulses: log.pulses || [],
   };
 }
 
@@ -107,10 +110,15 @@ export function mergeImport(log, payload) {
     if (!shift?.id || !shift.start || !shift.end) continue;
     byId.set(shift.id, shift);
   }
+  const pulses = new Map((log.pulses || []).map((p) => [p.id, p]));
+  for (const pulse of payload.pulses || []) {
+    if (!pulse?.id || !pulse.at) continue;
+    pulses.set(pulse.id, pulse);
+  }
   const settings = {
     ...log.settings,
     ...(payload.settings || {}),
     alerts: { ...log.settings.alerts, ...(payload.settings?.alerts || {}) },
   };
-  return { shifts: [...byId.values()], settings };
+  return { shifts: [...byId.values()], pulses: [...pulses.values()], settings };
 }
