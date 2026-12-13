@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { dollars, estimatePay, historyCount, payHours } from "../js/earn.js";
+import { SCORE_FIT, dollars, estimatePay, historyCount, historySpan, payFromScore, payHours, scoredPay } from "../js/earn.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
-test("the built-in history is 95 dashes, including Dec 10", () => {
-  assert.equal(historyCount(), 95);
+test("the built-in history is 100 dashes, Oct 12 to Dec 13", () => {
+  assert.equal(historyCount(), 100);
+  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-13" });
+  const sunday = estimatePay(0, 8 * 60 + 59);
+  assert.ok(sunday.dates.includes("2026-12-13"));
   const combined = ((23 + 32.9) / (104 + 86)) * 60;
   assert.ok(Math.abs(combined - 17.65) < 0.02, combined);
   const morning = estimatePay(4, 8 * 60 + 33);
@@ -109,12 +112,32 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.doesNotMatch(app, /cell cvs/);
   assert.match(app, /Per hour/);
   assert.match(app, /usually /);
-  assert.match(app, /as low as /);
+  assert.doesNotMatch(app, /as low as/);
+  assert.match(app, /from the score/);
   assert.match(app, /this hour \+/);
   assert.doesNotMatch(app, /payline/);
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v13/);
+  assert.match(sw, /walnut-shell-v14/);
   assert.match(sw, /js\/earn\.js/);
+});
+
+test("the dollar figure comes from the score as a range about $7 either side", () => {
+  const mid = payFromScore(50);
+  assert.ok(Math.abs(mid.perHour - (SCORE_FIT.intercept + SCORE_FIT.slope * 50)) < 1e-9);
+  assert.ok(Math.abs(mid.high - mid.perHour - 7) < 1e-9);
+  assert.ok(Math.abs(mid.perHour - mid.low - 7) < 1e-9);
+  assert.ok(payFromScore(70).perHour > payFromScore(45).perHour);
+  assert.equal(payFromScore(5).perHour, payFromScore(SCORE_FIT.minScore).perHour);
+  assert.equal(payFromScore(100).perHour, payFromScore(SCORE_FIT.maxScore).perHour);
+  const est = estimatePay(4, 17 * 60 + 3);
+  const scored = scoredPay(est, 68);
+  assert.equal(scored.fromScore, true);
+  assert.equal(scored.floor, null);
+  assert.equal(scored.n, est.n);
+  assert.equal(dollars(scored.perHour), "$40");
+  const blank = estimatePay(2, 2 * 60);
+  assert.equal(scoredPay(blank, 60).ok, false);
+  assert.equal(scoredPay(est, null), est);
 });

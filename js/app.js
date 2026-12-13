@@ -1,5 +1,6 @@
 import { academic } from "./academic.js";
-import { clockLabel, dollars, estimatePay, payHours } from "./earn.js";
+import { clockLabel, dollars, estimatePay, historyCount, historySpan, payHours, scoredPay } from "./earn.js";
+import { cvsDoneLine } from "./cvs.js";
 import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
@@ -328,7 +329,7 @@ function renderNow() {
       <summary>About this score</summary>
       <p>${esc(sourceNote(cur, state.learning))}</p>
       ${go.detail ? `<p>${esc(go.detail)}</p>` : ""}
-      <p class="tiny">On 93 dashes here this fall, higher scores tended to pay better per hour. The per-hour tile is a separate estimate from those dashes. One hour can still miss.</p>
+      <p class="tiny">On ${historyCount()} dashes here, ${dashSpanLabel()}, higher scores tended to pay better per hour. The per-hour tile is worked out from the score, so the two always agree. One hour can still miss.</p>
       <p class="tiny">Checked every minute. Weather about every 2 minutes. ${esc(formatUpdated(state.clock))}.</p>
       ${badgeHtml()}
     </details>
@@ -458,17 +459,38 @@ function nextCrowd() {
   return { primary, secondary };
 }
 
+function dashSpanLabel() {
+  const { first, last } = historySpan();
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const short = (iso) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
+  return `${short(first)}–${short(last)}`;
+}
+
+/** Score for the k-th pay hour: this hour, then each top of the hour after it. */
+function scoreForPayHour(k) {
+  const outlook = state.outlook;
+  if (!outlook?.hours?.length) return null;
+  if (k === 0) return outlook.current?.score ?? outlook.hours[0].score;
+  const base = Math.floor(state.clock.getTime() / 3600000) + 1 + (k - 1);
+  const want = zonedParts(new Date(base * 3600000));
+  const hit = outlook.hours.find((h, i) => {
+    if (i === 0) return false;
+    const p = zonedParts(new Date(h.at));
+    return p.isoDate === want.isoDate && p.hour === want.hour;
+  });
+  return hit ? hit.score : null;
+}
+
 function payNow(parts) {
   const minute = parts.hour * 60 + parts.minute;
-  return payHours(parts.dow, minute, 8, state.log.shifts);
+  return payHours(parts.dow, minute, 8, state.log.shifts).map((h, k) => scoredPay(h, scoreForPayHour(k)));
 }
 
 function payLines(est, parts) {
   if (!est?.ok) return { usual: "Too few dashes near this hour", low: "" };
   const usual = `${est.thin ? "Thin · " : ""}usually ${dollars(est.low)}–${dollars(est.high)}`;
-  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][parts.dow] || "";
-  const count = est.borrowed ? `${est.n} dashes, ${est.sameDow} ${day}` : `${est.n} dash${est.n === 1 ? "" : "es"}`;
-  const low = Number.isFinite(est.floor) ? `as low as ${dollars(est.floor)} · ${count}` : count;
+  const hint = cvsDoneLine(parts);
+  const low = hint || "from the score";
   return { usual, low };
 }
 
@@ -483,7 +505,7 @@ function payNote(est, parts) {
         ? `This leans on other ${kin}.`
         : `${est.sameDow} ${day} dash${est.sameDow === 1 ? "" : "es"}, so other ${kin} fill in.`;
   const thin = est.thin ? " Thin sample, so the range is wide." : "";
-  return `${mix}${thin} Usually is the middle half. A bad hour can come in lower. Dash time. Oct 12–Dec 10 count the same, including after Nov 9. Logged shifts count too.`;
+  return `${mix}${thin} The dollars are worked out from the score, fit on ${historyCount()} dashes, ${dashSpanLabel()}, including after Nov 9. Usually is about $7 either side of the middle, and a bad hour can land lower. Dash time. Logged shifts feed the score.`;
 }
 
 function upcomingPayLine(hours) {
@@ -803,7 +825,7 @@ function barHtml(h, opts = {}) {
   const bits = [`${when}`, `score ${h.score}`];
   if (opts.weather && temp !== "—") bits.push(temp);
   if (opts.pop && popN != null) bits.push(`rain ${popN}%`);
-  const pay = payAt(h.at);
+  const pay = payAt(h.at, h.score);
   if (pay) bits.push(pay);
   return `<button type="button" class="bar${on}" data-action="bar" data-iso="${esc(h.at)}" data-band="${esc(h.band)}" style="--h:${h.score}" aria-label="${esc(bits.join(", "))}"><b class="bar-score">${h.score}</b>${weather}<span class="bar-track"><i></i></span><em>${esc(when)}</em></button>`;
 }
@@ -866,36 +888,24 @@ function lightFold() {
   return `<details class="fold"><summary>Lighter competition</summary>${light.map((w) => `<p><strong>${esc(w.label)} · ${w.avg}</strong></p><p class="tiny">${esc(w.detail)}</p>`).join("")}</details>`;
 }
 
-function payAt(iso) {
+function payAt(iso, score) {
   const when = new Date(iso);
   if (Number.isNaN(when.getTime())) return "";
   const parts = zonedParts(when);
-  const est = estimatePay(parts.dow, parts.hour * 60 + parts.minute, state.log.shifts);
+  const est = scoredPay(estimatePay(parts.dow, parts.hour * 60 + parts.minute, state.log.shifts), score);
   if (!est.ok) return "";
   const thin = est.thin ? ", thin sample" : "";
-  const floor = Number.isFinite(est.floor) ? `, as low as ${dollars(est.floor)}` : "";
-  return `about ${dollars(est.perHour)} per hour estimate, usually ${dollars(est.low)} to ${dollars(est.high)}${floor}${thin}`;
+  return `about ${dollars(est.perHour)} per hour estimate, usually ${dollars(est.low)} to ${dollars(est.high)}${thin}`;
 }
 
 function lookupPayLine(result) {
   const start = new Date(result.start);
   if (Number.isNaN(start.getTime())) return "";
-  const shifts = state.log.shifts;
   const parts = zonedParts(start);
-  const now = estimatePay(parts.dow, parts.hour * 60 + parts.minute, shifts);
-  const laterDate = new Date(start.getTime() + 3600000);
-  const laterParts = zonedParts(laterDate);
-  const later = estimatePay(laterParts.dow, laterParts.hour * 60 + laterParts.minute, shifts);
-  if (!now.ok && !later.ok) return `<p>Too few past dashes started near this window to estimate pay.</p>`;
-  const bits = [];
-  if (now.ok) bits.push(`${formatTime(start)} ${dollars(now.perHour)}/hr`);
-  if (later.ok && new Date(result.end).getTime() - start.getTime() >= 90 * 60000) {
-    bits.push(`${formatTime(laterDate)} ${dollars(later.perHour)}/hr`);
-  }
-  const basis = now.ok
-    ? `${now.thin ? "Thin sample. " : ""}Usually ${dollars(now.low)}–${dollars(now.high)}, as low as ${dollars(now.floor)}, from ${now.n} dashes.`
-    : "";
-  return `<p>Estimate, dash time: ${esc(bits.join(" · "))}. ${esc(basis)}</p>`;
+  const est = scoredPay(estimatePay(parts.dow, parts.hour * 60 + parts.minute, state.log.shifts), result.score);
+  if (!est.ok) return `<p>Too few past dashes started near this window to estimate pay.</p>`;
+  const basis = `${est.thin ? "Thin sample. " : ""}Usually ${dollars(est.low)}–${dollars(est.high)}, worked out from the score.`;
+  return `<p>Estimate, dash time: ${esc(`${dollars(est.perHour)}/hr`)}. ${esc(basis)}</p>`;
 }
 
 function lookupHtml(result) {

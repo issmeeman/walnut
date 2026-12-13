@@ -51,7 +51,9 @@ export function baselinePoints(dow, hour) {
   // and weekend mornings ran above weekday mornings. Lunch's old peak
   // sat above afternoons that paid as well or better.
   if (dow >= 1 && dow <= 3 && hour >= 6 && hour <= 16) v *= 0.85;
-  if ((dow === 4 || dow === 5) && hour >= 7 && hour <= 16) v *= 1.08;
+  if (dow === 4 && hour >= 7 && hour <= 16) v *= 1.08;
+  // Friday daytime ran about $4/hr over the score on 12 dashes, so a small extra lift.
+  if (dow === 5 && hour >= 7 && hour <= 16) v *= 1.12;
   if ((dow === 6 || dow === 0) && hour >= 7 && hour <= 10) v *= 1.15;
   return Math.round(v);
 }

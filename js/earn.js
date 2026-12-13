@@ -2,7 +2,12 @@ import { clamp } from "./util.js";
 import { zonedParts } from "./time.js";
 
 /**
- * Dollars per hour of dash time, from Matthew's Oct 12–Dec 10, 2026 dashes.
+ * Dollars per hour of dash time, from Matthew's Oct 12–Dec 13, 2026 dashes.
+ *
+ * The history picks which hours have enough dashes to talk about. The dollar
+ * figure on the screen comes from the score (scoredPay below), because on
+ * these dashes the score tracked pay per hour better than a lookup by clock
+ * time did (MAE about $6.0 against $7.5; the $6.0 is partly in-sample).
  *
  * Each dash contributes pay / dash minutes. Dashes that started near the
  * clock time count more (Gaussian, 80 minutes). The same weekday counts more
@@ -115,7 +120,41 @@ const RAW = [
   ["2026-10-18", "16:30", 35.81, 64, 0],
   ["2026-12-10", "08:33", 23, 104, 4],
   ["2026-12-10", "10:18", 32.9, 86, 4],
+  ["2026-12-07", "09:05", 39.95, 74, 1],
+  ["2026-12-08", "09:05", 31.8, 36, 2],
+  ["2026-12-09", "08:36", 32.6, 98, 3],
+  ["2026-12-12", "09:00", 32.6, 85, 6],
+  ["2026-12-13", "08:59", 64.66, 117, 0],
 ];
+
+/** Oldest and newest dash in the built-in history, for the About text. */
+export function historySpan() {
+  const dates = RAW.map((row) => row[0]).sort();
+  return { first: dates[0], last: dates[dates.length - 1] };
+}
+
+/**
+ * Pay per dash hour as a straight line in the score, fit on the 100 dashes
+ * scored with this code (r 0.50, residual SD about $7.6). Scores outside
+ * the range of those dashes are clamped, not extended.
+ */
+export const SCORE_FIT = { intercept: 11.5, slope: 0.42, band: 7, minScore: 34, maxScore: 90 };
+
+export function payFromScore(score) {
+  const s = clamp(Number(score), SCORE_FIT.minScore, SCORE_FIT.maxScore);
+  const perHour = SCORE_FIT.intercept + SCORE_FIT.slope * s;
+  return { perHour, low: perHour - SCORE_FIT.band, high: perHour + SCORE_FIT.band };
+}
+
+/**
+ * Swap the dollar figure in a history estimate for the score-based one. Hours
+ * with no dashes near them stay blank, since the line was only fit on hours
+ * Matthew has dashed.
+ */
+export function scoredPay(est, score) {
+  if (!est?.ok || score == null || !Number.isFinite(Number(score))) return est;
+  return { ...est, ...payFromScore(score), floor: null, fromScore: true };
+}
 
 const SIGMA_MIN = 80;
 const COUNT_AT = 0.15;

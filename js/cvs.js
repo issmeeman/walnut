@@ -55,6 +55,22 @@ export function cvsAssessment(parts, logs) {
   return { active, points, tasks, ...range, line, detail, logged: (logs || []).length };
 }
 
+/**
+ * A short hint for 9:51–10:59 AM, every day of the week. CVS orders showed up
+ * on 47 of 51 morning dashes, Sundays included (7 of 7 earlier Sundays), so the
+ * window is not treated differently by day. What differs is the rest of the
+ * morning: with about 11 minutes per CVS order taken out of the dash, the
+ * non-CVS part paid about $19/hr on weekdays (35 dashes) and about $28/hr on
+ * Saturday and Sunday (16 dashes). Rough, so it is worded as a hint.
+ */
+export function cvsDoneLine(parts) {
+  if (!parts) return "";
+  const after = (parts.hour === 9 && parts.minute > 50) || parts.hour === 10;
+  if (!after) return "";
+  const weekend = parts.dow === 0 || parts.dow === 6;
+  return `CVS window's over — about $${weekend ? 28 : 20}/hr from here.`;
+}
+
 export function cvsForecastLine(logs) {
   const range = cvsRange(expectedCvsTasks(logs));
   const money = range.lowPay === range.highPay ? `$${range.lowPay}` : `$${range.lowPay}–$${range.highPay}`;
