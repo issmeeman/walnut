@@ -21,7 +21,7 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 
 | Piece | What it does |
 |---|---|
-| Weekday and hour | Lunch and dinner are the base. Friday and Saturday evenings run hotter. Mid-afternoon and deep night run cold. University City Saturdays get a late bump. Mon–Wed daytime is lighter than Thu–Fri, and weekend mornings run a bit hotter than weekday mornings, from dashes logged Oct 12–Dec 6, 2026. |
+| Weekday and hour | Lunch and dinner are the base. Friday and Saturday evenings run hotter. Mid-afternoon and deep night run cold. University City Saturdays get a late bump. Mon–Wed daytime is lighter than Thu–Fri (Friday daytime gets a little extra), and weekend mornings run a bit hotter than weekday mornings, from dashes logged Oct 12–Dec 13, 2026. |
 | Hospital shift change | Small bumps at 7 AM, 3 PM, and 11 PM. This is a prior for HUP, CHOP, and Penn Presbyterian. It is not a live census. |
 | Weather | Rain, snow, freezing cold, and extreme heat raise ordering. A chilly hour (above freezing) or a pleasant dry hour does not move the score on its own. Capped around +18 / −6. |
 | Campus | Penn and Drexel term dates. Finals add a little after 8 PM, when people are still on campus studying. Daytime exams are not a demand boost. Reading days add a little, more in the evening. Break subtracts. Both schools on break is the big drop, and it is capped so the hospitals and the neighbors still count. Summer is a smaller dip. |
@@ -36,15 +36,15 @@ The number is the usual shape for this weekday and hour, plus adjustments:
 
 Ice, heavy snow, extreme cold, or very high gusts do **not** get a celebratory screen. The demand number can still be high. The verdict switches to **Don’t ride**.
 
-The Now screen does not show a confidence percentage. That number used to start near 12% and only rose when a rating was saved on the phone, which read as “this score is probably wrong.” If you have not rated this weekday and hour on this phone, the screen says so, and it still tells you the score is the usual pattern for that time, today’s weather, and the calendar, so it is worth using as a guide. DoorDash does not share live orders, and the screen says that too. On 93 dashes around 40th & Walnut from October 12 to December 6, 2026, higher scores tended to pay better per hour. One hour can still miss. A lookup further out says when the weather forecast is thinning, and past the hourly forecast it says the score is calendar-only.
+The Now screen does not show a confidence percentage. That number used to start near 12% and only rose when a rating was saved on the phone, which read as “this score is probably wrong.” If you have not rated this weekday and hour on this phone, the screen says so, and it still tells you the score is the usual pattern for that time, today’s weather, and the calendar, so it is worth using as a guide. DoorDash does not share live orders, and the screen says that too. On 100 dashes around 40th & Walnut from October 12 to December 13, 2026, higher scores tended to pay better per hour. One hour can still miss. A lookup further out says when the weather forecast is thinning, and past the hourly forecast it says the score is calendar-only.
 
 A bare weekday curve is held a little toward the middle until something else is in the score: bad weather, a game, a holiday, a campus shutdown, or a rating for that time. Dinner keeps more of its usual shape.
 
 ## Pay estimate
 
-The per-hour tile is separate from the 0–100 score. It is an estimate of dollars per hour of dash time (pay ÷ minutes on the dash) if you started a dash around the current clock time.
+The per-hour tile is worked out from the 0–100 score, so the two never disagree. It is an estimate of dollars per hour of dash time (pay ÷ minutes on the dash) if you started a dash this hour. The line is $11.50 plus $0.42 for each score point, fit on the 100 dashes below (r 0.50, a typical miss of about $6). “Usually” is that figure plus or minus $7, which held 65% of those dashes. A single hour can still land outside it, and the tile no longer shows the lowest nearby dash. Scores are clamped to 34–90, the range of the dashes the line was fit on.
 
-It uses the 95 dashes from October 12 through December 10, 2026. The two from Thursday Dec 10 are in at the same weight as the rest. Together they paid about $17.65 per hour of dash time. A dash counts more when it started near this time of day. The same weekday counts more than another weekday, and a weekend day counts more than a weekday when today is a weekend. A longer dash counts a bit more, because a 20-minute rate is noisier than a two-hour rate. The tile shows the weighted middle, the middle half as “usually” that range, and the lowest dash in the pool as “as low as.” A bad hour can come in under the usual range. When the pool is thin, the range widens and the tile says so. When few dashes are that exact weekday, the line says how many are, and nearby days of the same kind fill in.
+The dashes also decide which hours have enough history to show a number. There are 100 from October 12 through December 13, 2026, including the five added Dec 7, 8, 9, 12 and 13. The two from Thursday Dec 10 together paid about $17.65 per hour of dash time. In that lookup a dash counts more when it started near this time of day. The same weekday counts more than another weekday, and a weekend day counts more than a weekday when today is a weekend. A longer dash counts a bit more, because a 20-minute rate is noisier than a two-hour rate. When the pool is thin, the tile says so. Hours with no dashes near them show a dash instead of a number.
 
 Weeks are weighted the same. Pay was lower after about November 9. That was Matthew’s pace, not a change in the market, so those weeks stay in the pool at full strength.
 
@@ -54,7 +54,7 @@ A shift logged on the phone, with earnings and a start and end, joins the pool. 
 
 Next 2 hr, below that pair, adds this hour’s estimate to the next hour’s and spells out both pieces, such as “$36 this hour + $40 at 6p.” Tap the per-hour tile for the following hours. Tap a bar on Next hours and the Hours lookup repeats the estimate for that window.
 
-CVS photo tasks stay in the score from 9:00–9:50 AM: $10.80 a task, up to 3 stores. The screens do not post a reminder of that window. Opening “What went into” this score still lists the CVS points when they are in the number.
+CVS photo tasks stay in the score from 9:00–9:50 AM: $10.80 a task, up to 3 stores. The screens do not post a reminder of that window. From 9:51 to 10:59 AM, on any day, the tile’s second line says the window is over and that the rest of a morning dash has run about $20 an hour on weekdays or $28 on Saturday and Sunday (“CVS window’s over — about $20/hr from here”) (a rough figure from 51 morning dashes, with about 11 minutes taken out of each for its CVS orders). It is a hint, not a rule. Opening “What went into” this score still lists the CVS points when they are in the number.
 
 ## Learning
 
@@ -95,7 +95,7 @@ Verified from this environment on Dec 10, 2026. The hourly snapshot in `data/sna
 | [Nager.Date](https://date.nager.at/) US holidays for 2026 and 2027 | Holiday rules. Pennsylvania-only and national dates are kept. | Yes, and also stored in the snapshot. |
 | Penn Almanac and Drexel provost calendars | Term dates in `js/academic.js`, transcribed Dec 10, 2026. Drexel’s page writes winter break ending “January 3, 2026”; that is stored as January 3, 2027, the Sunday before winter classes start on January 4. | Bundled. |
 | Billy Penn, The Triangle, WHYY, 6abc, The Inquirer RSS | “Around town,” and a small disruption bump | No. |
-| Your dashes, Oct 12–Dec 10, 2026 | The per-hour pay estimate in `js/earn.js`. Logged shifts on the phone are added on top. | On the phone. |
+| Your dashes, Oct 12–Dec 13, 2026 | Which hours have a per-hour number, and the score-to-dollars line, in `js/earn.js`. Logged shifts on the phone feed the score. | On the phone. |
 
 Not used, after checking:
 

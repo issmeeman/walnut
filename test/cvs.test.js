@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { academic } from "../js/academic.js";
-import { CVS_PAY, CVS_STORES, cvsAssessment, cvsPointsForTasks, expectedCvsTasks, inCvsWindow } from "../js/cvs.js";
+import { CVS_PAY, CVS_STORES, cvsAssessment, cvsDoneLine, cvsPointsForTasks, expectedCvsTasks, inCvsWindow } from "../js/cvs.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, stretchesFrom } from "../js/learn.js";
 import { scoreAt } from "../js/score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "../js/seeds.js";
@@ -119,4 +119,19 @@ test("9:20 AM keeps the same CVS points and the screens do not remind", () => {
   const outlook = readFileSync(new URL("../js/outlook.js", import.meta.url), "utf8");
   assert.doesNotMatch(app, /cvs-box|CVS 9:00|Tasks today|Out for the CVS/);
   assert.doesNotMatch(outlook, /Out for the CVS/);
+});
+
+test("after 9:50 a short line says the CVS window is over, any day of the week", () => {
+  assert.equal(cvsDoneLine(zonedParts(at(2026, 12, 10, 9, 50))), "");
+  assert.equal(cvsDoneLine(zonedParts(at(2026, 12, 10, 8, 30))), "");
+  assert.equal(cvsDoneLine(zonedParts(at(2026, 12, 10, 11, 0))), "");
+  const thu = cvsDoneLine(zonedParts(at(2026, 12, 10, 9, 51)));
+  assert.match(thu, /CVS window's over/);
+  assert.match(thu, /\$20\/hr/);
+  assert.match(cvsDoneLine(zonedParts(at(2026, 12, 10, 10, 30))), /\$20\/hr/);
+  const sun = cvsDoneLine(zonedParts(at(2026, 12, 13, 10, 5)));
+  assert.match(sun, /CVS window's over/);
+  assert.match(sun, /\$28\/hr/);
+  assert.match(cvsDoneLine(zonedParts(at(2026, 12, 12, 10, 5))), /\$28\/hr/);
+  assert.ok(thu.length < 50, thu);
 });
