@@ -1,0 +1,9 @@
+date,time,pay,stops,miles,est_min,stores,items_units,type,badges,zone_busy,reason
+2026-12-13,17:31,14.25,4,2.6,31,"GIANT Heirloom Market 3401 Chestnut St + Insomnia Cookies 3400 Lancaster Ave",6 items,Shop & Deliver,Red Card,,
+2026-12-13,18:08,15.05,2,3.1,43,Grocery Outlet 4301 Chestnut St,15 items/16 units,Shop & Deliver,Red Card,Very busy +$2,
+2026-12-13,18:09,24.75,3,3.0,35,"Supremo Foods Market 4301 Walnut St (2 orders; 2 dropoffs)",7 items/17 units,Shop & Deliver,Red Card; High pay for Silver,,Supremo: low pay/hard items/far dropoff
+2026-12-13,18:10,21.60,4,2.3,33,"Supremo Foods Market 4301 Walnut St + TacoTacoMexican (S 44th St address partly hidden)",5 items/13 units,Shop & Deliver,Red Card; High pay for Silver,,Supremo: low pay/hard items/far dropoff
+2026-12-13,18:11,22.40,4,3.8,54,"Grocery Outlet 4301 Chestnut St + Pattaya 4040 Locust St",15 items/16 units,Shop & Deliver,Red Card,Very busy +$2,
+2026-12-13,18:28,25.80,3,2.2,40,"ACME 4001 Walnut St (2 orders; 2 dropoffs)",19 items/20 units,Shop & Deliver,Red Card; High pay for Silver,,
+2026-12-13,18:31,24.10,3,4.8,67,"ALDI 4421 Market St (2 orders; 2 dropoffs)",34 items/45 units,Shop & Deliver,Red Card,Very busy +$2,
+2026-12-13,18:32,7.00,3,3.1,26,"Oh Brother 3400 Lancaster Ave (pickup 1 order) + photo task (earn $1 checking other orders)",1 order,Pickup + photo task,Includes photo task,Very busy +$2,

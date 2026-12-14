@@ -783,6 +783,31 @@ body[data-wx="snow"] .cloud { display: block; }
 .vista-kicker { text-transform: uppercase; font-weight: 700; letter-spacing: 0.12em; font-size: 0.66rem; }
 .scene-line { margin-top: 4px; font-weight: 600; letter-spacing: -0.01em; }
 .vista .wx-row { position: relative; z-index: 1; margin-top: 10px; }
+.playbook {
+  position: relative;
+  z-index: 1;
+  margin: 10px 2px 2px;
+  padding: 8px 12px 9px;
+  border-radius: 14px;
+  text-align: center;
+  background: rgba(6, 10, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.playbook b {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.playbook span {
+  display: block;
+  margin-top: 3px;
+  color: rgba(244, 247, 251, 0.78);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 560;
+}
 .vista .wx-row > * {
   background: rgba(8, 12, 20, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.12);

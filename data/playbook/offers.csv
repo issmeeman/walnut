@@ -1,0 +1,492 @@
+date,dash_start,dash_pay,store_text,offer_pay,partial_list
+2026-10-12,13:56,63.42,ACME Markets Grocery (2397),7.45,yes
+2026-10-12,13:56,63.42,ACME Markets Grocery (2397),21.05,yes
+2026-10-12,13:56,63.42,sweetgreen (3925 Walnut Street),7.22,yes
+2026-10-12,13:56,63.42,CVS (4007),4.50,yes
+2026-10-12,13:56,63.42,Asad's Hot Chicken (University City),7.75,yes
+2026-10-12,13:56,63.42,"ACME Markets Grocery (2397), Panera - AMERICAN BREAD (S...",12.65,yes
+2026-10-14,09:07,17.10,CVS (4007),8.50,no
+2026-10-14,09:07,17.10,CVS (2755),8.60,no
+2026-10-14,12:18,16.45,Raising Cane's - CO707,11.50,no
+2026-10-14,12:18,16.45,Terakawa Ramen (40th St),4.95,no
+2026-10-15,15:07,21.95,Qdoba (2168),6.00,no
+2026-10-15,15:07,21.95,GIANT Heirloom Market (Heirloom6551),11.70,no
+2026-10-15,15:07,21.95,Virasat Haveli (Philadelphia),4.25,no
+2026-10-15,20:26,58.95,ACME Markets Grocery (2397),8.05,yes
+2026-10-15,20:26,58.95,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",20.45,yes
+2026-10-15,20:26,58.95,CVS (2755),6.60,yes
+2026-10-15,20:26,58.95,ACME Markets Grocery (2397),11.20,yes
+2026-10-15,20:26,58.95,Taco Bell - 042233,7.05,yes
+2026-10-16,13:02,38.60,Wawa (0179),8.85,no
+2026-10-16,13:02,38.60,Virasat Haveli (Philadelphia),6.60,no
+2026-10-16,13:02,38.60,Supremo Foods Market (4076) - SHOP N BAG FOOD MARKET,9.35,no
+2026-10-16,13:02,38.60,ACME Markets Grocery (2397),13.80,no
+2026-10-16,17:10,64.52,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",20.25,yes
+2026-10-16,17:10,64.52,CVS (2755),3.25,yes
+2026-10-16,17:10,64.52,CVS (2755),5.25,yes
+2026-10-16,17:10,64.52,Terakawa Ramen (40th St),8.70,yes
+2026-10-16,17:10,64.52,"New Delhi Indian Restaurant (Chestnut St), ACME Markets G...",21.47,yes
+2026-10-16,17:10,64.52,CVS (2755),2.80,yes
+2026-10-17,15:18,55.45,ACME Markets Grocery (2397),16.85,no
+2026-10-17,15:18,55.45,CVS (4007),3.00,no
+2026-10-17,15:18,55.45,Best China Inn,8.60,no
+2026-10-17,15:18,55.45,Panera MP (204217 - Philadelphia - S. 40th St - PA),8.60,no
+2026-10-17,15:18,55.45,ACME Markets Grocery (2397),15.60,no
+2026-10-17,15:18,55.45,CVS (4007),2.80,no
+2026-10-18,16:30,35.81,Asad's Hot Chicken (University City),4.90,yes
+2026-10-18,16:30,35.81,ACME Markets Grocery (2397),8.95,yes
+2026-10-19,11:42,36.05,Dunkin' (351681),4.65,no
+2026-10-19,11:42,36.05,Dunkin' (347838),5.10,no
+2026-10-19,11:42,36.05,ACME Markets Grocery (2397),8.05,no
+2026-10-19,11:42,36.05,CVS (2755),9.00,no
+2026-10-19,11:42,36.05,ACME Markets Grocery (2397),6.45,no
+2026-10-19,11:42,36.05,CVS (2755),2.80,no
+2026-10-19,20:50,32.85,"CVs (4007), Burger Baby by Wonder (University City)",11.25,no
+2026-10-19,20:50,32.85,"CVS (4007), ACME Markets Grocery (2397)",12.30,no
+2026-10-19,20:50,32.85,"McDonald's - 38711, McDonald's - 38711",9.30,no
+2026-10-20,11:29,42.45,ACME Markets Grocery (2397),10.30,no
+2026-10-20,11:29,42.45,Chipotle - 1214,10.65,no
+2026-10-20,11:29,42.45,ACME Markets Grocery (2397),21.50,no
+2026-10-20,17:28,40.85,ACME Markets Grocery (2397),7.95,no
+2026-10-20,17:28,40.85,ACME Markets Grocery (2397),11.00,no
+2026-10-20,17:28,40.85,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",21.90,no
+2026-10-21,08:33,52.33,The Giant Company (Giant6561),24.23,no
+2026-10-21,08:33,52.33,ACME Markets Grocery (2397),9.35,no
+2026-10-21,08:33,52.33,ACME Markets Grocery (2397),10.05,no
+2026-10-21,08:33,52.33,CVS (4007),8.70,no
+2026-10-21,14:02,20.45,"Panera - AMERICAN BREAD (South 40th Street), Kumo Hiba...",10.85,no
+2026-10-21,14:02,20.45,"McDonald's - 38711, McDonald's - 38711",9.60,no
+2026-10-22,10:12,36.45,CVS (2755),6.00,no
+2026-10-22,10:12,36.45,"Panera MP (204217 - Philadelphia - S. 40th St - PA), McDonald's -...",11.60,no
+2026-10-22,10:12,36.45,ACME Markets Grocery (2397),7.05,no
+2026-10-22,10:12,36.45,CVS (2755),2.80,no
+2026-10-22,10:12,36.45,CVS (450),9.00,no
+2026-10-22,16:49,42.20,Greek Lady,7.95,no
+2026-10-22,16:49,42.20,ACME Markets Grocery (2397),20.15,no
+2026-10-22,16:49,42.20,"Nanu's Hot Chicken(Chestnut St), Playa Bowls (UPenn)",14.10,no
+2026-10-23,08:43,50.65,Taco Bell - 042233,8.45,no
+2026-10-23,08:43,50.65,ACME Markets Grocery (2397),8.60,no
+2026-10-23,08:43,50.65,ACME Markets Grocery (2397),10.40,no
+2026-10-23,08:43,50.65,CVS (2755),6.70,no
+2026-10-23,08:43,50.65,CVS (2755),8.40,no
+2026-10-23,08:43,50.65,CVS (4007),8.10,no
+2026-10-23,15:49,79.80,"Panera MP (204217 - Philadelphia - S. 40th St - PA), Maki (Walnut...",13.85,no
+2026-10-23,15:49,79.80,Wawa (0055),5.75,no
+2026-10-23,15:49,79.80,"ACME Markets Grocery (2397), McDonald's - 38711",25.15,no
+2026-10-23,15:49,79.80,ACME Markets Grocery (2397),29.45,no
+2026-10-23,15:49,79.80,"Barakat Chicken (Walnut St), Barakat Chicken (Walnut St)",5.60,no
+2026-10-24,08:48,42.15,ACME Markets Grocery (2397),9.80,no
+2026-10-24,08:48,42.15,"ACME Markets Grocery (2397), CVS (4007)",23.55,no
+2026-10-24,08:48,42.15,CVS (4007),8.80,no
+2026-10-24,16:19,77.62,Raising Cane's - CO707,9.10,no
+2026-10-24,16:19,77.62,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",31.32,no
+2026-10-24,16:19,77.62,Asad's Hot Chicken (University City),6.05,no
+2026-10-24,16:19,77.62,ACME Markets Grocery (2397),14.75,no
+2026-10-24,16:19,77.62,ACME Markets Grocery (2397),8.85,no
+2026-10-24,16:19,77.62,ACME Markets Grocery (2397),7.55,no
+2026-10-25,08:46,49.75,CVS (2755),11.60,no
+2026-10-25,08:46,49.75,"Bart's Bagels (West Philly), Paris Baguette - University City",12.45,no
+2026-10-25,08:46,49.75,McDonald's - 38711,8.30,no
+2026-10-25,08:46,49.75,CVS (4007),8.70,no
+2026-10-25,08:46,49.75,CVS (2755),8.70,no
+2026-10-25,18:22,46.75,"Wingstop - 7001, Burns Road Kitchen",17.15,no
+2026-10-25,18:22,46.75,CVS (2159),7.35,no
+2026-10-25,18:22,46.75,"ACME Markets Grocery (2397), Terakawa Ramen (40th St)",22.25,no
+2026-10-26,15:45,58.45,"Sweetgreen (10 - UPENN), ACME Markets Grocery (2397)",16.60,no
+2026-10-26,15:45,58.45,El Taco,5.45,no
+2026-10-26,15:45,58.45,CVS (450),9.20,no
+2026-10-26,15:45,58.45,CVS (450),8.15,no
+2026-10-26,15:45,58.45,ACME Markets Grocery (2397),19.05,no
+2026-10-27,08:47,47.80,CVS (4007),8.10,yes
+2026-10-27,08:47,47.80,Dunkin' (347838),7.85,yes
+2026-10-27,08:47,47.80,"Panera - AMERICAN BREAD (South 40th Street), ACME Mark...",11.15,yes
+2026-10-27,08:47,47.80,CVS (4007),9.00,yes
+2026-10-27,17:23,84.80,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)...",30.95,yes
+2026-10-27,17:23,84.80,"DIG - University City, DIG - University City",10.35,yes
+2026-10-27,17:23,84.80,Store #031 - Spruce Street,7.65,yes
+2026-10-27,17:23,84.80,Sweetgreen (10 - UPENN),6.85,yes
+2026-10-27,17:23,84.80,ACME Markets Grocery (2397),15.00,yes
+2026-10-28,08:49,40.25,CVS (2755),11.25,no
+2026-10-28,08:49,40.25,CVS (2755),2.80,no
+2026-10-28,08:49,40.25,CVS (450),8.90,no
+2026-10-28,08:49,40.25,CVS (4007),8.90,no
+2026-10-28,08:49,40.25,CVS (2755),8.40,no
+2026-10-29,08:54,35.65,ACME Markets Grocery (2397),12.05,no
+2026-10-29,08:54,35.65,Starbucks (28256),7.85,no
+2026-10-29,08:54,35.65,Cafe Square One (Chestnut St),7.25,no
+2026-10-29,08:54,35.65,CVS (450),8.50,no
+2026-10-29,18:45,72.08,CVS (450),6.90,no
+2026-10-29,18:45,72.08,CVS (450),11.60,no
+2026-10-29,18:45,72.08,Pattaya Thai Cuisine,5.15,no
+2026-10-29,18:45,72.08,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",31.23,no
+2026-10-29,18:45,72.08,McDonald's - 38711,6.15,no
+2026-10-29,18:45,72.08,ACME Markets Grocery (2397),11.05,no
+2026-10-30,08:50,59.90,ACME Markets Grocery (2397),5.35,no
+2026-10-30,08:50,59.90,ACME Markets Grocery (2397),12.00,no
+2026-10-30,08:50,59.90,CVS (4007),7.95,no
+2026-10-30,08:50,59.90,The Giant Company (Giant6561),8.85,no
+2026-10-30,08:50,59.90,Taco Bell - 042233,8.15,no
+2026-10-30,08:50,59.90,CVS (2755),8.90,no
+2026-10-30,08:50,59.90,CVS (4007),8.70,no
+2026-10-30,15:29,59.30,CVS (4007),5.25,no
+2026-10-30,15:29,59.30,ACME Markets Grocery (2397),9.50,no
+2026-10-30,15:29,59.30,Oh Brother (Lancaster Ave),7.20,no
+2026-10-30,15:29,59.30,El Taco,6.65,no
+2026-10-30,15:29,59.30,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",27.90,no
+2026-10-30,15:29,59.30,CVS (4007),2.80,no
+2026-10-31,08:52,61.10,CVS (4007),6.50,no
+2026-10-31,08:52,61.10,"CVS (4007), Paris Baguette (Chestnut Street)",16.25,no
+2026-10-31,08:52,61.10,Cafe Square One (Chestnut St),8.15,no
+2026-10-31,08:52,61.10,ACME Markets Grocery (2397),10.40,no
+2026-10-31,08:52,61.10,CVS (4007),2.80,no
+2026-10-31,08:52,61.10,CVS (2755),8.40,no
+2026-10-31,08:52,61.10,CVS (450),8.60,no
+2026-10-31,14:49,52.53,CVS (2755),10.80,no
+2026-10-31,14:49,52.53,"Insomnia Cookies - University City North, Philly, Raising Cane'...",13.08,no
+2026-10-31,14:49,52.53,ACME Markets Grocery (2397),6.80,no
+2026-10-31,14:49,52.53,CVS (2755),4.25,no
+2026-10-31,14:49,52.53,CVS (2755),10.10,no
+2026-10-31,14:49,52.53,CVS (2755),7.50,no
+2026-11-01,08:47,53.30,Starbucks (28256),5.15,yes
+2026-11-01,08:47,53.30,McDonald's (38711-3935 WALNUT NEW),4.00,yes
+2026-11-01,08:47,53.30,ACME Markets Grocery (2397),8.65,yes
+2026-11-01,08:47,53.30,CVS (4007),5.80,yes
+2026-11-01,08:47,53.30,CVS (450),8.80,yes
+2026-11-01,14:50,65.60,McDonald's (38711-3935 WALNUT NEW),9.15,yes
+2026-11-01,14:50,65.60,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",17.55,yes
+2026-11-01,14:50,65.60,CVS (2755),7.75,yes
+2026-11-01,14:50,65.60,CVS (4007),5.50,yes
+2026-11-01,14:50,65.60,Dunkin' (351681),4.15,yes
+2026-11-01,14:50,65.60,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)...",15.90,yes
+2026-11-02,08:43,52.60,Wawa (0055),4.20,no
+2026-11-02,08:43,52.60,ACME Markets Grocery (2397),8.15,no
+2026-11-02,08:43,52.60,Dunkin' (310144),3.95,no
+2026-11-02,08:43,52.60,CVS (450),10.60,no
+2026-11-02,08:43,52.60,CVS (4007),8.10,no
+2026-11-02,08:43,52.60,CVS (450),8.90,no
+2026-11-02,08:43,52.60,CVS (2755),8.70,no
+2026-11-02,13:26,61.40,Supremo Foods Market (4076) - SHOP N BAG FOOD MARKET,10.60,yes
+2026-11-02,13:26,61.40,"ACME Markets Grocery (2397), Auntie Anne's (PA-354)",13.50,yes
+2026-11-02,13:26,61.40,CVS (2755),9.75,yes
+2026-11-02,13:26,61.40,"Panera MP (204217 - Philadelphia - S. 40th St - PA), ACME Market...",9.90,yes
+2026-11-02,13:26,61.40,ACME Markets Grocery (2397),7.30,yes
+2026-11-02,13:26,61.40,ACME Markets Grocery (2397),7.55,yes
+2026-11-03,08:54,48.10,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",13.00,no
+2026-11-03,08:54,48.10,ACME Markets Grocery (2397),9.60,no
+2026-11-03,08:54,48.10,CVS (2755),8.40,no
+2026-11-03,08:54,48.10,CVS (4007),8.10,no
+2026-11-03,08:54,48.10,CVS (450),9.00,no
+2026-11-03,14:53,90.81,ACME Markets Grocery (2397),26.68,no
+2026-11-03,14:53,90.81,ACME Markets Grocery (2397),23.68,no
+2026-11-03,14:53,90.81,ACME Markets Grocery (2397),21.30,no
+2026-11-03,14:53,90.81,ACME Markets Grocery (2397),19.15,no
+2026-11-04,08:49,42.80,ACME Markets Grocery (2397),10.30,no
+2026-11-04,08:49,42.80,ACME Markets Grocery (2397),6.70,no
+2026-11-04,08:49,42.80,CVS (450),8.80,no
+2026-11-04,08:49,42.80,CVS (2755),8.40,no
+2026-11-04,08:49,42.80,CVS (4007),8.60,no
+2026-11-04,18:49,102.30,CVS (2755),7.55,yes
+2026-11-04,18:49,102.30,CVS (2755),6.70,yes
+2026-11-04,18:49,102.30,CVS (2755),11.90,yes
+2026-11-04,18:49,102.30,DIG - University City,4.80,yes
+2026-11-04,18:49,102.30,CVS (450),11.45,yes
+2026-11-04,18:49,102.30,CVS (4007),8.90,yes
+2026-11-04,18:49,102.30,CVS (4007),9.25,yes
+2026-11-05,08:47,75.60,ACME Markets Grocery (2397),16.20,yes
+2026-11-05,08:47,75.60,Raising Cane's - CO707,6.95,yes
+2026-11-05,08:47,75.60,ACME Markets Grocery (2397),9.05,yes
+2026-11-05,08:47,75.60,Starbucks (775),4.60,yes
+2026-11-05,08:47,75.60,CVS (450),5.85,yes
+2026-11-05,08:47,75.60,CVS (2755),6.65,yes
+2026-11-05,08:47,75.60,CVS (450),9.00,yes
+2026-11-05,13:08,30.70,CVS (450),4.25,no
+2026-11-05,13:08,30.70,honeygrow (3731 Walnut Street),8.60,no
+2026-11-05,13:08,30.70,"Starbucks (28256), Supremo Foods Market (4076) - SHOP N...",15.05,no
+2026-11-05,13:08,30.70,CVS (450),2.80,no
+2026-11-05,18:04,107.35,"CVS (2755), CVS (2755)",15.05,yes
+2026-11-05,18:04,107.35,ACME Markets Grocery (2397),10.45,yes
+2026-11-05,18:04,107.35,Naz's Halal Food (University City),4.10,yes
+2026-11-05,18:04,107.35,ACME Markets Grocery (2397),8.50,yes
+2026-11-05,18:04,107.35,McDonald's (38711-3935 WALNUT NEW),5.20,yes
+2026-11-05,18:04,107.35,ACME Markets Grocery (2397),11.25,yes
+2026-11-05,18:04,107.35,"Evan's Pizza, CVS (2755)",20.35,yes
+2026-11-06,08:49,98.56,Sweetgreen (10 - UPENN),10.51,yes
+2026-11-06,08:49,98.56,CVS (4007),9.00,yes
+2026-11-06,08:49,98.56,7-Eleven - 40460,6.70,yes
+2026-11-06,08:49,98.56,Panera - AMERICAN BREAD (South 40th Street),5.30,yes
+2026-11-06,08:49,98.56,ACME Markets Grocery (2397),15.05,yes
+2026-11-06,08:49,98.56,"Panera - AMERICAN BREAD (South 40th Street), ACME Mar...",12.10,yes
+2026-11-06,19:12,85.03,Tejas Barbecue by Wonder (University City),7.35,yes
+2026-11-06,19:12,85.03,CVS (4007),12.45,yes
+2026-11-06,19:12,85.03,Chipotle - 1214,2.55,yes
+2026-11-06,19:12,85.03,CVS (4007),8.60,yes
+2026-11-06,19:12,85.03,Pattaya Thai Cuisine,5.90,yes
+2026-11-06,19:12,85.03,ACME Markets Grocery (2397),15.02,yes
+2026-11-07,08:11,119.74,CVS (4007),7.95,yes
+2026-11-07,08:11,119.74,"Supremo Foods Market (4076) - SHOP N BAG FOOD MARKET,...",27.24,yes
+2026-11-07,08:11,119.74,Playa Bowls (UPenn),8.00,yes
+2026-11-07,08:11,119.74,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",34.10,yes
+2026-11-07,08:11,119.74,CVS (2755),10.95,yes
+2026-11-07,08:11,119.74,ACME Markets Grocery (2397),20.00,yes
+2026-11-07,18:37,99.45,ACME Markets Grocery (2397),8.00,yes
+2026-11-07,18:37,99.45,Playa Bowls (UPenn),7.95,yes
+2026-11-07,18:37,99.45,ACME Markets Grocery (2397),16.10,yes
+2026-11-07,18:37,99.45,DORO BET (Baltimore Ave),7.75,yes
+2026-11-07,18:37,99.45,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)...",17.85,yes
+2026-11-07,18:37,99.45,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",12.10,yes
+2026-11-07,18:37,99.45,Spring Chinese Restaurant,5.95,yes
+2026-11-08,08:51,85.80,Playa Bowls (UPenn),8.80,yes
+2026-11-08,08:51,85.80,ACME Markets Grocery (2397),9.55,yes
+2026-11-08,08:51,85.80,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",19.20,yes
+2026-11-08,08:51,85.80,"Aldi Grocery Marketplace (460054), Aldi Grocery Market...",16.35,yes
+2026-11-08,08:51,85.80,7-Eleven - 40460,2.65,yes
+2026-11-08,08:51,85.80,CVS (2755),11.35,yes
+2026-11-08,11:03,44.80,ACME Markets Grocery (2397),12.60,no
+2026-11-08,11:03,44.80,CVS (2755),7.35,no
+2026-11-08,11:03,44.80,CVS (2755),4.00,no
+2026-11-08,11:03,44.80,ACME Markets Grocery (2397),9.50,no
+2026-11-08,11:03,44.80,ACME Markets Grocery (2397),8.55,no
+2026-11-08,11:03,44.80,CVS (2755),2.80,no
+2026-11-08,17:24,121.50,"Thai Yani Kitchen (Fairmount Ave), CVS (4007)",20.50,yes
+2026-11-08,17:24,121.50,ACME Markets Grocery (2397),8.10,yes
+2026-11-08,17:24,121.50,ACME Markets Grocery (2397),9.55,yes
+2026-11-08,17:24,121.50,ACME Markets Grocery (2397),12.00,yes
+2026-11-08,17:24,121.50,Ekta Indian Cuisine (40th St),5.30,yes
+2026-11-08,17:24,121.50,ACME Markets Grocery (2397),9.05,yes
+2026-11-08,17:24,121.50,honeygrow (UPenn),9.30,yes
+2026-11-09,08:56,60.45,CVS (450),8.00,yes
+2026-11-09,08:56,60.45,ACME Markets Grocery (2397),7.05,yes
+2026-11-09,08:56,60.45,ACME Markets Grocery (2397),12.70,yes
+2026-11-09,08:56,60.45,Starbucks (28256),6.40,yes
+2026-11-09,08:56,60.45,Port Coffee Co Philadephia,6.30,yes
+2026-11-09,08:56,60.45,CVS (450),2.80,yes
+2026-11-09,08:56,60.45,CVS (4007),8.70,yes
+2026-11-09,15:28,36.84,ACME Markets Grocery (2397),15.70,no
+2026-11-09,15:28,36.84,ACME Markets Grocery (2397),7.10,no
+2026-11-09,15:28,36.84,CVS (450),11.24,no
+2026-11-09,15:28,36.84,CVS (4007),2.80,no
+2026-11-10,08:29,53.25,ACME Markets Grocery (2397),20.80,yes
+2026-11-10,08:29,53.25,Aldi Grocery Marketplace (460054),8.75,yes
+2026-11-10,08:29,53.25,Wawa (0179),5.25,yes
+2026-11-10,08:29,53.25,CVS (2755),8.60,yes
+2026-11-10,09:57,15.75,Five Guys PA-2025,6.35,no
+2026-11-10,09:57,15.75,ACME Markets Grocery (2397),9.40,no
+2026-11-10,15:50,158.73,"Panera MP (204217 - Philadelphia - S. 40th St - PA), I...",10.65,yes
+2026-11-10,15:50,158.73,Panera - AMERICAN BREAD (South 40th Street),5.30,yes
+2026-11-10,15:50,158.73,Supremo Foods Market (4076) - SHOP N BAG FOOD MARKET,10.70,yes
+2026-11-10,15:50,158.73,"Sweetgreen (10 - UPENN), 2304 PA - UPenn (PHL)",9.05,yes
+2026-11-10,15:50,158.73,ACME Markets Grocery (2397),9.00,yes
+2026-11-10,15:50,158.73,Chipotle - 1214,3.48,yes
+2026-11-11,08:29,49.55,CVS (2755),9.25,no
+2026-11-11,08:29,49.55,"CVS (2755), Aldi Grocery Marketplace (460054)",19.50,no
+2026-11-11,08:29,49.55,CVS (2755),2.80,no
+2026-11-11,08:29,49.55,CVS (450),9.00,no
+2026-11-11,08:29,49.55,CVS (4007),9.00,no
+2026-11-11,14:32,121.75,Panera MP (204217 - Philadelphia - S. 40th St - PA),7.10,yes
+2026-11-11,14:32,121.75,ACME Markets Grocery (2397),6.35,yes
+2026-11-11,14:32,121.75,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",11.80,yes
+2026-11-11,14:32,121.75,CVS (2755),8.85,yes
+2026-11-11,14:32,121.75,CVS (2755),8.60,yes
+2026-11-11,14:32,121.75,CVS (4007),7.80,yes
+2026-11-12,08:12,80.55,ACME Markets Grocery (2397),11.05,yes
+2026-11-12,08:12,80.55,ACME Markets Grocery (2397),13.05,yes
+2026-11-12,08:12,80.55,CVS (4007),5.10,yes
+2026-11-12,08:12,80.55,CVS (4007),12.65,yes
+2026-11-12,08:12,80.55,ACME Markets Grocery (2397),10.00,yes
+2026-11-12,08:12,80.55,CVS (4007),8.70,yes
+2026-11-12,08:12,80.55,Starbucks (28256),6.10,yes
+2026-11-12,17:39,99.80,"CVS (2755), Bonchon Philadelphia (Chestnut Street)",15.90,yes
+2026-11-12,17:39,99.80,ACME Markets Grocery (2397),9.55,yes
+2026-11-12,17:39,99.80,U-Town (110 S 40th Street) (ACTIVE),7.35,yes
+2026-11-12,17:39,99.80,CVS (4007),9.25,yes
+2026-11-12,17:39,99.80,CVS (450),9.00,yes
+2026-11-12,17:39,99.80,sweetgreen (3925 Walnut Street),6.40,yes
+2026-11-12,19:57,19.15,Loco Pez (Baltimore Avenue),7.35,no
+2026-11-12,19:57,19.15,Five Guys PA-2025,11.80,no
+2026-11-13,11:51,89.57,"Panera MP (204217 - Philadelphia - S. 40th St - PA),...",14.40,yes
+2026-11-13,11:51,89.57,Han Dynasty (University City),5.85,yes
+2026-11-13,11:51,89.57,CVS (450),11.25,yes
+2026-11-13,11:51,89.57,Panera MP (204217 - Philadelphia - S. 40th St - PA),8.85,yes
+2026-11-13,11:51,89.57,"Terakawa Ramen (40th St), ACME Markets Grocery (2397)",16.75,yes
+2026-11-14,08:25,80.01,Panera MP (204217 - Philadelphia - S. 40th St - PA),5.90,yes
+2026-11-14,08:25,80.01,Panera MP (204217 - Philadelphia - S. 40th St - PA),7.40,yes
+2026-11-14,08:25,80.01,Starbucks (82552),3.90,yes
+2026-11-14,08:25,80.01,CVS (450),6.40,yes
+2026-11-14,08:25,80.01,Spread Bagelry (3602 Chestnut Street),4.96,yes
+2026-11-14,08:25,80.01,ACME Markets Grocery (2397),8.45,yes
+2026-11-14,16:08,82.89,"Taco Bell - 042233, Taco Bell - 042233",15.70,yes
+2026-11-14,16:08,82.89,"Panera MP (204217 - Philadelphia - S. 40th St - PA), Panera - AMER...",9.10,yes
+2026-11-14,16:08,82.89,"Raising Cane's - C0707, Limesalt by Wonder (University City)",15.10,yes
+2026-11-14,16:08,82.89,Pattaya Thai Cuisine,6.90,yes
+2026-11-14,16:08,82.89,ACME Markets Grocery (2397),8.10,yes
+2026-11-14,16:08,82.89,ACME Markets Grocery (2397),7.00,yes
+2026-11-15,08:22,52.70,Cafe Square One (Chestnut St),4.90,yes
+2026-11-15,08:22,52.70,CVS (2755),4.15,yes
+2026-11-15,08:22,52.70,CVS (2755),4.40,yes
+2026-11-15,08:22,52.70,ACME Markets Grocery (2397),6.55,yes
+2026-11-15,08:22,52.70,Schmear Bagel Parlor - 36th St,9.40,yes
+2026-11-15,08:22,52.70,Wawa (0179),6.35,yes
+2026-11-15,08:22,52.70,ACME Markets Grocery (2397),8.55,yes
+2026-11-15,16:09,54.75,Thai Singha House,10.20,no
+2026-11-15,16:09,54.75,"The Giant Company (Giant6561), The Giant Company (Giant6561)",19.60,no
+2026-11-15,16:09,54.75,New Delhi Indian Restaurant (Chestnut St),9.25,no
+2026-11-15,16:09,54.75,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",15.70,no
+2026-11-16,09:58,29.85,Chipotle - 2643,7.95,no
+2026-11-16,09:58,29.85,CVS (4007),9.50,no
+2026-11-16,09:58,29.85,ACME Markets Grocery (2397),9.60,no
+2026-11-16,09:58,29.85,CVS (4007),2.80,no
+2026-11-17,08:04,45.30,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",21.60,no
+2026-11-17,08:04,45.30,"McDonald's (38711-3935 WALNUT NEW), McDonald's (3...",9.90,no
+2026-11-17,08:04,45.30,Dunkin' (351681),4.70,no
+2026-11-17,08:04,45.30,CVS (2755),9.10,no
+2026-11-18,17:02,74.00,Don Barriga Mexican Grill (Philadelphia),6.75,yes
+2026-11-18,17:02,74.00,"Ekta Indian Cuisine (40th St), ACME Markets Grocery (2397)",12.45,yes
+2026-11-18,17:02,74.00,CVS (4007),8.80,yes
+2026-11-18,17:02,74.00,CVS (4007),6.65,yes
+2026-11-19,08:54,24.35,CVS (4007),8.15,no
+2026-11-19,08:54,24.35,CVS (2755),7.30,no
+2026-11-19,08:54,24.35,CVS (2755),8.90,no
+2026-11-19,17:09,53.25,CVS (2755),10.75,no
+2026-11-19,17:09,53.25,Greek Lady,7.95,no
+2026-11-19,17:09,53.25,ACME Markets Grocery (2397),10.80,no
+2026-11-19,17:09,53.25,CVS (4007),8.75,no
+2026-11-19,17:09,53.25,CVS (4007),8.00,no
+2026-11-19,17:09,53.25,CVS (4007),3.50,no
+2026-11-19,17:09,53.25,CVS (4007),3.50,no
+2026-11-20,08:15,64.70,Schmear Bagel Parlor - 36th St,8.15,yes
+2026-11-20,08:15,64.70,Cafe Square One (Chestnut St),5.55,yes
+2026-11-20,08:15,64.70,CVS (2755),6.85,yes
+2026-11-20,08:15,64.70,Starbucks (28256),7.20,yes
+2026-11-20,08:15,64.70,ACME Markets Grocery (2397),4.95,yes
+2026-11-20,08:15,64.70,CVS (450),11.00,yes
+2026-11-20,08:15,64.70,CVS (2755),10.40,yes
+2026-11-20,12:58,24.45,"Love & Honey Fried Chicken (Chestnut St), Panera MP (204...",10.70,no
+2026-11-20,12:58,24.45,"Greek Lady, Wawa (0179)",13.75,no
+2026-11-21,08:15,70.80,CVS (4007),12.70,yes
+2026-11-21,08:15,70.80,CVS (4007),10.70,yes
+2026-11-21,08:15,70.80,Dunkin' (350910),4.40,yes
+2026-11-21,08:15,70.80,ACME Markets Grocery (2397),5.75,yes
+2026-11-21,08:15,70.80,"ACME Markets Grocery (2397), McDonald's (38711-3935 WALN...",13.80,yes
+2026-11-21,08:15,70.80,CVS (2755),8.00,yes
+2026-11-21,16:12,57.80,"Taco Bell - 042233, Taco Bell - 042233",12.80,yes
+2026-11-21,16:12,57.80,Chipotle - 1214,4.90,yes
+2026-11-21,16:12,57.80,El Taco,5.50,yes
+2026-11-21,16:12,57.80,Taco Bell - 042233,7.00,yes
+2026-11-21,16:12,57.80,"Molly Tea Philadelphia, Bonchon Philadelphia (Chestnut Street)",13.35,yes
+2026-11-21,16:12,57.80,CVS (4007),10.75,yes
+2026-11-22,08:19,84.40,CVS (4007),6.00,yes
+2026-11-22,08:19,84.40,CVS (450),8.70,yes
+2026-11-22,08:19,84.40,Dunkin' (350910),5.40,yes
+2026-11-22,08:19,84.40,Dunkin' (350910),4.70,yes
+2026-11-22,08:19,84.40,Paris Baguette - University City,6.75,yes
+2026-11-22,08:19,84.40,ACME Markets Grocery (2397),21.55,yes
+2026-11-22,08:19,84.40,CVS (450),10.60,yes
+2026-11-22,14:14,71.64,Loco Pez (Baltimore Avenue),4.25,yes
+2026-11-22,14:14,71.64,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",16.89,yes
+2026-11-22,14:14,71.64,McDonald's (38711-3935 WALNUT NEW),6.70,yes
+2026-11-22,14:14,71.64,Taco Bell - 042233,8.55,yes
+2026-11-22,14:14,71.64,"ACME Markets Grocery (2397), Love & Honey Fried Chicken (C...",15.80,yes
+2026-11-22,14:14,71.64,ACME Markets Grocery (2397),13.55,yes
+2026-11-23,08:47,35.45,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",13.75,no
+2026-11-23,08:47,35.45,CVS (450),11.00,no
+2026-11-23,08:47,35.45,CVS (2755),10.70,no
+2026-11-24,08:34,28.30,Starbucks (775),7.90,no
+2026-11-24,08:34,28.30,CVS (2755),10.40,no
+2026-11-24,08:34,28.30,CVS (4007),10.00,no
+2026-11-25,08:38,37.75,CVS (4007),8.05,yes
+2026-11-25,08:38,37.75,CVS (2755),10.80,yes
+2026-11-25,08:38,37.75,CVS (4007),10.00,yes
+2026-11-28,08:13,49.60,Dunkin' (351681),6.65,no
+2026-11-28,08:13,49.60,ACME Markets Grocery (2397),12.50,no
+2026-11-28,08:13,49.60,ACME Markets Grocery (2397),7.85,no
+2026-11-28,08:13,49.60,Port Coffee Co Philadephia,4.45,no
+2026-11-28,08:13,49.60,ACME Markets Grocery (2397),7.95,no
+2026-11-28,08:13,49.60,CVS (2755),10.20,no
+2026-11-29,08:14,40.50,ACME Markets Grocery (2397),8.60,no
+2026-11-29,08:14,40.50,CVS (450),10.80,no
+2026-11-29,08:14,40.50,CVS (4007),10.70,no
+2026-11-29,08:14,40.50,CVS (2755),10.40,no
+2026-11-30,08:31,46.80,Starbucks (28256),7.70,no
+2026-11-30,08:31,46.80,McDonald's (38711-3935 WALNUT NEW),7.70,no
+2026-11-30,08:31,46.80,CVS (450),11.00,no
+2026-11-30,08:31,46.80,CVS (2755),10.40,no
+2026-11-30,08:31,46.80,CVS (4007),10.00,no
+2026-12-01,08:18,45.35,CVS (4007),4.55,no
+2026-12-01,08:18,45.35,CVS (2755),8.90,no
+2026-12-01,08:18,45.35,CVS (2755),10.50,no
+2026-12-01,08:18,45.35,CVS (4007),10.50,no
+2026-12-01,08:18,45.35,CVS (450),10.90,no
+2026-12-01,17:26,28.30,ACME Markets Grocery (2397),7.25,no
+2026-12-01,17:26,28.30,Wawa (0055),6.20,no
+2026-12-01,17:26,28.30,SangKee Noodle House (Chestnut St),4.95,no
+2026-12-01,17:26,28.30,ACME Markets Grocery (2397),9.90,no
+2026-12-02,08:25,42.70,ACME Markets Grocery (2397),5.55,no
+2026-12-02,08:25,42.70,Wawa (0055),5.95,no
+2026-12-02,08:25,42.70,"Panera MP (204217 - Philadelphia - S. 40th St - PA), CVS (4007)",9.80,no
+2026-12-02,08:25,42.70,CVS (4007),10.70,no
+2026-12-02,08:25,42.70,CVS (2755),10.70,no
+2026-12-02,12:07,42.25,ACME Markets Grocery (2397),12.05,no
+2026-12-02,12:07,42.25,"DIG - University City, Cafe Square One (Chestnut St)",14.30,no
+2026-12-02,12:07,42.25,CVS (4007),5.50,no
+2026-12-02,12:07,42.25,Qdoba (2168),6.90,no
+2026-12-02,12:07,42.25,CVS (4007),3.50,no
+2026-12-03,08:21,46.15,CVS (4007),9.25,no
+2026-12-03,08:21,46.15,ACME Markets Grocery (2397),10.15,no
+2026-12-03,08:21,46.15,CVS (4007),5.25,no
+2026-12-03,08:21,46.15,CVS (2755),10.60,no
+2026-12-03,08:21,46.15,CVS (450),10.90,no
+2026-12-04,08:10,49.60,ACME Markets Grocery (2397),5.80,no
+2026-12-04,08:10,49.60,Dunkin' (350910),5.55,no
+2026-12-04,08:10,49.60,McDonald's (38711-3935 WALNUT NEW),6.85,no
+2026-12-04,08:10,49.60,CVS (450),10.60,no
+2026-12-04,08:10,49.60,CVS (2755),10.30,no
+2026-12-04,08:10,49.60,CVS (4007),10.50,no
+2026-12-05,08:26,83.05,CVS (4007),4.00,yes
+2026-12-05,08:26,83.05,ACME Markets Grocery (2397),14.70,yes
+2026-12-05,08:26,83.05,ACME Markets Grocery (2397),10.95,yes
+2026-12-05,08:26,83.05,"Dunkin' (310144), CVS (450)",9.50,yes
+2026-12-05,08:26,83.05,CVS (450),10.85,yes
+2026-12-05,08:26,83.05,CVS (2755),8.55,yes
+2026-12-05,08:26,83.05,CVS (4007),3.50,yes
+2026-12-05,14:44,63.15,McDonald's (38711-3935 WALNUT NEW),7.10,no
+2026-12-05,14:44,63.15,ACME Markets Grocery (2397),11.45,no
+2026-12-05,14:44,63.15,CVS (2755),10.80,no
+2026-12-05,14:44,63.15,ACME Markets Grocery (2397),5.95,no
+2026-12-05,14:44,63.15,Raising Cane's - CO707,12.70,no
+2026-12-05,14:44,63.15,CVS (4007),8.55,no
+2026-12-05,14:44,63.15,ACME Markets Grocery (2397),6.60,no
+2026-12-06,08:57,47.79,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",18.09,no
+2026-12-06,08:57,47.79,CVS (4007),8.80,no
+2026-12-06,08:57,47.79,CVS (4007),10.60,no
+2026-12-06,08:57,47.79,CVS (2755),10.30,no
+2026-12-06,16:34,60.55,Best China Inn,9.00,yes
+2026-12-06,16:34,60.55,CVS (2755),13.30,yes
+2026-12-06,16:34,60.55,CVS (4007),4.55,yes
+2026-12-06,16:34,60.55,Supremo Foods Market (4076) - SHOP N BAG FOOD MARKET,9.05,yes
+2026-12-06,16:34,60.55,CVS (2755),6.55,yes
+2026-12-06,16:34,60.55,"ACME Markets Grocery (2397), CVS (2755)",14.60,yes
+2026-12-07,09:05,39.95,ACME Markets Grocery (2397),18.55,no
+2026-12-07,09:05,39.95,CVS (450),11.00,no
+2026-12-07,09:05,39.95,CVS (2755),10.40,no
+2026-12-08,09:05,31.80,CVS (2755),10.40,no
+2026-12-08,09:05,31.80,CVS (4007),10.50,no
+2026-12-08,09:05,31.80,CVS (450),10.90,no
+2026-12-09,08:36,32.60,CVS (4007),4.80,no
+2026-12-09,08:36,32.60,CVS (2755),7.50,no
+2026-12-09,08:36,32.60,CVS (4007),10.00,no
+2026-12-09,08:36,32.60,CVS (2755),10.30,no
+2026-12-12,09:00,32.60,"CVS (2755), Panera MP (204217 - Philadelphia - S. 40th St - PA)",11.30,no
+2026-12-12,09:00,32.60,CVS (450),10.80,no
+2026-12-12,09:00,32.60,CVS (4007),10.50,no
+2026-12-13,08:59,64.66,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",13.66,no
+2026-12-13,08:59,64.66,ACME Markets Grocery (2397),11.50,no
+2026-12-13,08:59,64.66,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",16.65,no
+2026-12-13,08:59,64.66,"ACME Markets Grocery (2397), ACME Markets Grocery (2397)",18.45,no
+2026-12-13,08:59,64.66,Starbucks (28256),4.40,no
+2026-12-13,17:00,86.55,"Bonchon Philadelphia (Chestnut Street), Raising Cane's - CO707",18.25,no
+2026-12-13,17:00,86.55,"CVS (4007), Playa Bowls (UPenn)",13.80,no
+2026-12-13,17:00,86.55,ACME Markets Grocery (2397),14.85,no
+2026-12-13,17:00,86.55,"Dim Sum House by Jane G's - University City, Spring Chinese...",14.50,no
+2026-12-13,17:00,86.55,ACME Markets Grocery (2397),10.80,no
+2026-12-13,17:00,86.55,ACME Markets Grocery (2397),14.35,no
+2026-12-13,18:55,9.10,ACME Markets Grocery (2397),9.10,no

@@ -11,6 +11,7 @@ import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
 import { fetchArchiveWeather, fetchLiveWeather, fetchScoreboard } from "./sources.js";
 import { HOME, clamp, esc, signed } from "./util.js";
 import { exportPayload, loadLast, loadLog, loadPushRecord, mergeImport, saveLast, saveLog, savePushRecord } from "./storage.js";
+import { insightView } from "./insights.js";
 import { DAY_NAMES, daypart, formatTime, formatUpdated, formatWhen, hourKey, zonedParts, zonedTimeToUtc } from "./time.js";
 import { REFRESH_STAMP, nextControllerState, refreshFeedback, requestAppUpdate } from "./update.js";
 import { sunTimes } from "./sun.js";
@@ -306,6 +307,7 @@ function renderNow() {
         <p class="scene-line">${esc(sceneLine(cur))}</p>
       </div>
       ${wxRowHtml(cur.ride || {})}
+      ${insightHtml(parts, cur.wx)}
     </section>
     ${go.title ? `<p class="call-strip ${esc(go.action || "")}">${esc(go.title)}</p>` : ""}
     <section class="block hours-block">
@@ -662,6 +664,12 @@ function windBits(ride) {
     value: windN == null ? "—" : `${windN}<small> mph</small>`,
     sub: gusty ? `gust ${gustN}` : "wind",
   };
+}
+
+function insightHtml(parts, wx) {
+  const view = insightView(parts, wx);
+  if (!view) return "";
+  return `<p class="playbook"><b>${esc(view.headline)}</b><span>${esc(view.detail)}</span></p>`;
 }
 
 function wxRowHtml(ride) {

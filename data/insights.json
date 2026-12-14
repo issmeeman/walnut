@@ -1,0 +1,317 @@
+{
+  "generatedFrom": {
+    "dashes": 102,
+    "first": "2026-10-12",
+    "last": "2026-12-13"
+  },
+  "baseline": {
+    "n": 102,
+    "dashHr": 33.16,
+    "pooled": 32.55,
+    "activeHr": 50.71
+  },
+  "weatherJoin": {
+    "source": "open-meteo-archive",
+    "latitude": 39.96,
+    "longitude": -75.2,
+    "scoredMatches": 93,
+    "tempMaeF": 0
+  },
+  "cards": [
+    {
+      "id": "dinner",
+      "dow": null,
+      "hours": [
+        17,
+        18,
+        19,
+        20
+      ],
+      "specificity": 1,
+      "headline": "Dinners run hotter · about $39/dash hr",
+      "detail": "19 dashes · $8 over your other hours",
+      "n": 19,
+      "mean": 39.89,
+      "pooled": 38.81,
+      "diff": 8.26,
+      "pooledDiff": 7.72,
+      "p": 0.0004,
+      "hourN": {
+        "17": 9,
+        "18": 6,
+        "19": 2,
+        "20": 2
+      },
+      "waiting": "less"
+    },
+    {
+      "id": "weekday-morning",
+      "dow": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "hours": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "specificity": 2,
+      "headline": "Weekday mornings run cooler · about $28/dash hr",
+      "detail": "33 dashes · $7 under your other hours",
+      "n": 33,
+      "mean": 29.13,
+      "pooled": 27.88,
+      "diff": -5.96,
+      "pooledDiff": -6.73,
+      "p": 0.0016,
+      "hourN": {
+        "5": 0,
+        "6": 0,
+        "7": 0,
+        "8": 28,
+        "9": 5
+      },
+      "waiting": "more"
+    }
+  ],
+  "audit": [
+    {
+      "id": "dinner",
+      "n": 19,
+      "mean": 39.89,
+      "pooled": 38.81,
+      "diff": 8.26,
+      "pooledDiff": 7.72,
+      "p": 0.0004,
+      "longN": 17,
+      "longDiff": 6.77,
+      "gate": true,
+      "gateOnly": true,
+      "robust": true,
+      "shown": true,
+      "label": "Dinners",
+      "waiting": "less"
+    },
+    {
+      "id": "weekday-morning",
+      "n": 33,
+      "mean": 29.13,
+      "pooled": 27.88,
+      "diff": -5.96,
+      "pooledDiff": -6.73,
+      "p": 0.0016,
+      "longN": 32,
+      "longDiff": -6.07,
+      "gate": true,
+      "gateOnly": true,
+      "robust": true,
+      "shown": true,
+      "label": "Weekday mornings",
+      "waiting": "more"
+    },
+    {
+      "id": "weekend-morning",
+      "n": 16,
+      "mean": 33.39,
+      "pooled": 33.18,
+      "diff": 0.27,
+      "pooledDiff": 0.76,
+      "p": 0.9111,
+      "longN": 16,
+      "longDiff": 1,
+      "gate": false,
+      "gateOnly": false,
+      "robust": false,
+      "shown": false
+    },
+    {
+      "id": "afternoon",
+      "n": 21,
+      "mean": 33.91,
+      "pooled": 33.56,
+      "diff": 0.94,
+      "pooledDiff": 1.32,
+      "p": 0.6759,
+      "longN": 21,
+      "longDiff": 1.74,
+      "gate": false,
+      "gateOnly": false,
+      "robust": false,
+      "shown": false
+    },
+    {
+      "id": "lunch",
+      "n": 13,
+      "mean": 32.08,
+      "pooled": 31.61,
+      "diff": -1.24,
+      "pooledDiff": -1.04,
+      "p": 0.6548,
+      "longN": 13,
+      "longDiff": -0.54,
+      "gate": false,
+      "gateOnly": false,
+      "robust": false,
+      "shown": false
+    },
+    {
+      "id": "friday-dinner",
+      "n": 2,
+      "mean": 45.28,
+      "pooled": 45.32,
+      "diff": 12.36,
+      "pooledDiff": 13.02,
+      "p": 0.0565,
+      "longN": 2,
+      "longDiff": 13,
+      "gate": false,
+      "gateOnly": false,
+      "robust": false,
+      "shown": false
+    },
+    {
+      "id": "friday-morning",
+      "n": 5,
+      "mean": 34.9,
+      "pooled": 34.9,
+      "diff": 1.83,
+      "pooledDiff": 2.49,
+      "p": 0.6614,
+      "longN": 5,
+      "longDiff": 2.48,
+      "gate": false,
+      "gateOnly": false,
+      "robust": false,
+      "shown": false
+    },
+    {
+      "id": "late-morning-start",
+      "n": 8,
+      "mean": 27.24,
+      "pooled": 27.55,
+      "diff": -6.43,
+      "pooledDiff": -5.36,
+      "p": 0.0541,
+      "longN": 8,
+      "longDiff": -5.78,
+      "gate": false,
+      "gateOnly": false,
+      "robust": true,
+      "shown": false
+    },
+    {
+      "id": "cold-adjusted",
+      "n": 24,
+      "diff": -3.73,
+      "p": 0.0611,
+      "shown": false,
+      "reason": "time-of-day adjusted",
+      "wouldPass": false
+    },
+    {
+      "id": "wet-adjusted",
+      "n": 9,
+      "diff": 2.67,
+      "p": 0.3623,
+      "shown": false,
+      "reason": "time-of-day adjusted",
+      "wouldPass": false
+    },
+    {
+      "id": "wind",
+      "n": 2,
+      "shown": false,
+      "reason": "fewer than 8 dashes started in a 12 mph wind"
+    },
+    {
+      "id": "cold-vs-not-raw",
+      "n": 24,
+      "mean": 28.19,
+      "pooled": 27.4,
+      "diff": -6.51,
+      "pooledDiff": -6.59,
+      "p": 0.0021,
+      "longN": 24,
+      "longDiff": -5.75,
+      "gate": true,
+      "gateOnly": true,
+      "robust": true,
+      "shown": false,
+      "reason": "raw cold gap is mostly the morning pattern; see cold-adjusted"
+    },
+    {
+      "id": "wet-vs-dry-raw",
+      "n": 9,
+      "mean": 36.97,
+      "pooled": 37.35,
+      "diff": 4.18,
+      "pooledDiff": 5.29,
+      "p": 0.1859,
+      "longN": 9,
+      "longDiff": 4.87,
+      "gate": false,
+      "gateOnly": false,
+      "robust": true,
+      "shown": false,
+      "reason": "rain does not clear the bar"
+    },
+    {
+      "id": "morning-tasks",
+      "n": 49,
+      "withTasks": 46,
+      "under15": 2,
+      "shown": false,
+      "reason": "task rate is high, but mornings did go under $15, and the CVS window is already on the score"
+    },
+    {
+      "id": "supremo",
+      "n": 6,
+      "meanPay": 13.67,
+      "otherMeanPay": 9.8,
+      "shown": false,
+      "reason": "too few Supremo offers, and their pay is not lower than other offers"
+    },
+    {
+      "id": "shop-size",
+      "n": 8,
+      "itemCounts": [
+        6,
+        15,
+        7,
+        5,
+        15,
+        19,
+        34
+      ],
+      "shown": false,
+      "reason": "eight declined offers, both under and over 12 items, is not a rule"
+    },
+    {
+      "id": "sunday",
+      "n": 18,
+      "mean": 37.72,
+      "pooled": 36.81,
+      "diff": 5.53,
+      "pooledDiff": 5.11,
+      "p": 0.0189,
+      "longN": 17,
+      "longDiff": 5.04,
+      "gate": true,
+      "gateOnly": true,
+      "robust": true,
+      "shown": false,
+      "reason": "a whole-Sunday average would overclaim Sunday morning, which is ordinary"
+    },
+    {
+      "id": "best-sunday-note",
+      "shown": false,
+      "reason": "Dec 13 5:00pm is $46/dash hr, but the 10-minute dash after it rates higher and one evening is not a pattern",
+      "n": 18
+    }
+  ]
+}

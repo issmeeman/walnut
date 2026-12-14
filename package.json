@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
+    "insights": "node scripts/build-insights.mjs",
     "refresh": "node scripts/refresh-snapshot.mjs",
     "vapid": "node scripts/generate-vapid.mjs",
     "push": "node scripts/send-push.mjs"
