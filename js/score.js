@@ -64,13 +64,17 @@ export function hospitalPoints(hour) {
   return 0;
 }
 
+function chance(wx) {
+  return wx?.rainSource === "measured" ? 0 : finite(wx?.pop);
+}
+
 export function weatherDemand(wx, aqi) {
   if (!wx || !Number.isFinite(wx.tempF)) {
     return { points: 0, label: "Weather unavailable", missing: true };
   }
   let pts = 0;
   const reasons = [];
-  const pop = finite(wx.pop);
+  const pop = chance(wx);
   const rain = Boolean(wx.rain) || finite(wx.precipIn) > 0.01 || /rain|shower|drizzle|thunder/i.test(wx.text || "");
   const snow = Boolean(wx.snow) || finite(wx.snowIn) > 0.01 || /snow|flurr/i.test(wx.text || "");
   const ice = Boolean(wx.ice) || /freezing rain|sleet|\bice\b|\bicy\b/i.test(wx.text || "");
@@ -118,7 +122,7 @@ export function competitionPoints(wx, hour) {
   if (!wx || !Number.isFinite(wx.tempF)) return { points: 0, label: "" };
   let c = 0;
   const late = hour >= 22 || hour < 7;
-  const nasty = wx.rain || wx.snow || wx.ice || wx.tempF < 36 || finite(wx.windMph) >= 20 || finite(wx.pop) >= 50;
+  const nasty = wx.rain || wx.snow || wx.ice || wx.tempF < 36 || finite(wx.windMph) >= 20 || chance(wx) >= 50;
   if (wx.ice) c += 6;
   else if (nasty) c += 2;
   if (late) c += 3;
@@ -132,7 +136,7 @@ export function frictionPoints(wx) {
   if (!wx || !Number.isFinite(wx.tempF)) return { points: 0, label: "" };
   let f = 0;
   const bits = [];
-  if (finite(wx.precipIn) >= 0.12 || (wx.rain && finite(wx.pop) >= 70)) {
+  if (finite(wx.precipIn) >= 0.12 || (wx.rain && chance(wx) >= 70)) {
     f -= 2;
     bits.push("rain slows pickups");
   }
@@ -411,7 +415,7 @@ export function safetyFor(wx, aqi, alerts, date) {
   }
   if (finite(wx.precipIn) >= 0.15 || /heavy rain|thunderstorm/i.test(wx.text || "")) {
     bump("poor", "Heavy rain. Brakes and sight lines get worse.", { id: "rain", phrase: "heavy rain" });
-  } else if (wx.rain || finite(wx.pop) >= 50) {
+  } else if (wx.rain || chance(wx) >= 50) {
     bump("caution", "Wet pavement.", { id: "rain", phrase: "wet pavement" });
   }
   if (finite(aqi) >= 150) bump("caution", `Air quality is ${Math.round(aqi)}. A hard ride will feel it.`, { id: "aqi", phrase: `air quality ${Math.round(aqi)}` });
@@ -736,6 +740,9 @@ export function scoreAt(date, ctx) {
       windMph: actual.wx?.windMph ?? null,
       gustMph: actual.wx?.gustMph ?? null,
       gustSource: actual.wx?.gustSource || "",
+      gustReported: actual.wx?.gustReported !== false,
+      rainSource: actual.wx?.rainSource || "",
+      rainWord: actual.wx?.rainWord || "",
       pop: actual.wx?.pop ?? null,
       text: actual.wx?.text || "",
     },

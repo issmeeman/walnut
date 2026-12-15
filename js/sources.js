@@ -209,6 +209,7 @@ export function mergeWeather({ om, nwsHourly, nwsGrid, alerts, aqi }) {
 
   for (const hour of Object.values(hours)) {
     if (Number.isFinite(hour.gustMph)) hour.gustSource = hour.gustSource || "forecast";
+    if (!hour.rainSource) hour.rainSource = "forecast";
   }
 
   const live = Boolean(sources.openMeteo?.ok || sources.nwsHourly?.ok);
@@ -263,6 +264,48 @@ export function mphFromQuantity(q) {
   return null;
 }
 
+export function inchesFrom(q) {
+  if (!q || q.value == null || !Number.isFinite(Number(q.value))) return null;
+  const unit = String(q.unitCode || "");
+  const x = Number(q.value);
+  if (/mm/i.test(unit)) return x / 25.4;
+  if (/in/i.test(unit)) return x;
+  if (/:m$|:m\b/.test(unit)) return x * 39.3701;
+  return null;
+}
+
+/** Turn a METAR-style observation into rain, snow, ice, and an intensity word. */
+export function classifyObservedWeather(props) {
+  const text = String(props?.textDescription || "").trim();
+  const present = Array.isArray(props?.presentWeather) ? props.presentWeather : [];
+  const intensities = present.map((p) => String(p?.intensity || "").toLowerCase());
+  const kinds = present.map((p) => `${p?.weather || ""} ${p?.rawString || ""}`.toLowerCase()).join(" ");
+  const blob = `${text} ${kinds}`.toLowerCase();
+  const known = Boolean(text) || present.length > 0 || props?.precipitationLastHour?.value != null;
+  const ice = /freezing rain|sleet|ice pellet|fzra|freezing_/.test(blob);
+  const thunder = /thunder|\bts\b|tsra/.test(blob);
+  const snow = !ice && /snow|flurr|\bsn\b/.test(blob);
+  const rain = !ice && !snow && (/rain|drizzle|shower|-ra|\bra\b|\+ra|\bdz\b/.test(blob) || thunder);
+  const precipIn = inchesFrom(props?.precipitationLastHour);
+  let intensity = "none";
+  if (intensities.includes("heavy") || /\bheavy\b/.test(blob)) intensity = "heavy";
+  else if (intensities.includes("moderate")) intensity = "moderate";
+  else if (intensities.some((item) => item.includes("light"))) intensity = "light";
+  else if (rain || snow || ice || thunder) intensity = "moderate";
+  if (precipIn != null && precipIn >= 0.3) intensity = "heavy";
+  else if (precipIn != null && precipIn >= 0.1 && intensity === "light") intensity = "moderate";
+  else if (precipIn != null && precipIn < 0.1 && intensity === "heavy") intensity = precipIn > 0.01 ? "moderate" : "light";
+  let rainWord = "None";
+  if (ice) rainWord = "Ice";
+  else if (thunder) rainWord = "Storm";
+  else if (snow && intensity === "heavy") rainWord = "Heavy";
+  else if (snow) rainWord = "Snow";
+  else if (intensity === "heavy") rainWord = "Heavy";
+  else if (intensity === "moderate") rainWord = "Mod";
+  else if (intensity === "light") rainWord = "Light";
+  return { known, text, ice, snow, rain, thunder, intensity, precipIn, rainWord };
+}
+
 /** A station observation young enough to stand in for the current hour. */
 export function readStationObs(feature, now = Date.now()) {
   const props = feature?.properties;
@@ -273,15 +316,17 @@ export function readStationObs(feature, now = Date.now()) {
   if (ageMs < -2 * 60 * 1000 || ageMs > OBS_FRESH_MS) return null;
   const gust = mphFromQuantity(props.windGust);
   const wind = mphFromQuantity(props.windSpeed);
-  if (gust == null && wind == null) return null;
+  const sky = classifyObservedWeather(props);
+  if (gust == null && wind == null && !sky.known) return null;
   const station = String(props.station || "").split("/").pop() || "";
   return {
     station,
     at: new Date(at).toISOString(),
     ageMin: Math.round(ageMs / 60000),
-    gustMph: Math.round(gust == null ? wind : gust),
+    gustMph: gust == null && wind == null ? null : Math.round(gust == null ? wind : gust),
     windMph: wind == null ? null : Math.round(wind),
     gustReported: gust != null,
+    sky,
   };
 }
 
@@ -313,6 +358,7 @@ export function applyObservedGust(hours, obs, now = new Date()) {
   report.used = true;
   hours[key].gustMph = obs.gustMph;
   hours[key].gustSource = "measured";
+  hours[key].gustReported = obs.gustReported !== false;
   if (Number.isFinite(obs.windMph)) hours[key].windMph = obs.windMph;
   if (!Number.isFinite(model) || model <= 0 || model - obs.gustMph < GUST_BIAS_MPH) return report;
   const factor = obs.gustMph / model;
@@ -328,10 +374,43 @@ export function applyObservedGust(hours, obs, now = new Date()) {
   return report;
 }
 
+/**
+ * Current hour rain, snow, and ice follow the station, not the forecast
+ * wording. A "Heavy Rain" forecast line does not outrank "Light Rain".
+ */
+export function applyObservedSky(hours, obs, now = new Date()) {
+  const sky = obs?.sky;
+  const report = { used: false, station: obs?.station || null, rainWord: sky?.rainWord || null };
+  if (!sky?.known || !hours) return report;
+  const key = etKey(now.toISOString());
+  if (!key || !hours[key]) return report;
+  const hour = hours[key];
+  const precip = sky.precipIn;
+  let precipIn = precip;
+  if (precipIn == null) {
+    precipIn = sky.intensity === "heavy" ? 0.2 : sky.intensity === "moderate" ? 0.1 : sky.intensity === "light" ? 0.02 : 0;
+  }
+  let text = sky.text;
+  if (sky.intensity === "heavy" && !/heavy/i.test(text)) text = sky.snow ? `Heavy snow. ${text}`.trim() : `Heavy rain. ${text}`.trim();
+  if (sky.thunder && !/thunder/i.test(text)) text = `Thunderstorm. ${text}`.trim();
+  hour.text = text;
+  hour.precipIn = Math.round(precipIn * 1000) / 1000;
+  hour.rain = Boolean(sky.rain || sky.thunder);
+  hour.snow = Boolean(sky.snow);
+  hour.ice = Boolean(sky.ice);
+  hour.snowIn = sky.snow ? (sky.intensity === "heavy" ? Math.max(precipIn, 0.4) : 0.02) : 0;
+  hour.pop = null;
+  hour.rainSource = "measured";
+  hour.rainWord = sky.rainWord;
+  report.used = true;
+  return report;
+}
+
 export function correctGusts(merged, stationFeatures, now = new Date()) {
   const obs = pickFreshObs((stationFeatures || []).map((feature) => readStationObs(feature, now.getTime())));
   const gust = applyObservedGust(merged.hours, obs, now);
-  return { ...merged, gust };
+  const sky = applyObservedSky(merged.hours, obs, now);
+  return { ...merged, gust, sky };
 }
 
 export async function fetchLiveWeather() {
@@ -396,6 +475,9 @@ export function compactHours(hours) {
       windMph: wx.windMph,
       gustMph: wx.gustMph,
       gustSource: wx.gustSource || "",
+      gustReported: wx.gustReported !== false,
+      rainSource: wx.rainSource || "",
+      rainWord: wx.rainWord || "",
       rain: Boolean(wx.rain),
       snow: Boolean(wx.snow),
       ice: Boolean(wx.ice),

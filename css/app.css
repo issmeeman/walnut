@@ -338,11 +338,16 @@ body[data-wx="snow"] {
 }
 .bar-pop.wet { color: #9ecbff; }
 .bar-gust, .bar-hold {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  z-index: 2;
   display: block;
   width: 14px;
   height: 10px;
-  margin-top: 1px;
+  margin: 0;
   color: #ffb1a8;
+  pointer-events: none;
 }
 .bar-hold {
   width: 7px;
@@ -358,7 +363,7 @@ body[data-wx="snow"] {
   justify-content: center;
 }
 .chart.mini .bar-track { height: 48px; }
-.bar i {
+.bar-track > i {
   display: block;
   width: 16px;
   height: calc(var(--h) * 0.64px);
@@ -367,7 +372,7 @@ body[data-wx="snow"] {
   border-radius: 7px;
   background: var(--bar, #7aa0c4);
 }
-.chart.mini .bar i {
+.chart.mini .bar-track > i {
   width: 18px;
   height: calc(var(--h) * 0.48px);
   max-height: 48px;

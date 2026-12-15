@@ -3,7 +3,8 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { goCall } from "../js/outlook.js";
 import { overrideCall, safetyFor } from "../js/score.js";
-import { applyObservedGust, pickFreshObs, readStationObs } from "../js/sources.js";
+import { applyObservedGust, applyObservedSky, pickFreshObs, readStationObs } from "../js/sources.js";
+import { weatherDemand } from "../js/score.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
@@ -110,6 +111,67 @@ test("a fresh KPHL gust replaces the model and damps the rest of the evening", (
   const small = applyObservedGust(mild, fresh, now);
   assert.equal(small.dampened, false);
   assert.equal(mild["2026-12-14T21"].gustMph, 32);
+});
+
+test("a fresh light-rain observation beats a heavy-rain forecast", () => {
+  const now = zonedTimeToUtc(2026, 12, 14, 20, 30);
+  const obs = readStationObs({
+    properties: {
+      station: "https://api.weather.gov/stations/KPHL",
+      timestamp: new Date(now.getTime() - 20 * 60000).toISOString(),
+      textDescription: "Light Rain and Fog/Mist",
+      presentWeather: [
+        { intensity: "light", weather: "rain", rawString: "-RA" },
+        { intensity: null, weather: "fog_mist", rawString: "BR" },
+      ],
+      precipitationLastHour: { unitCode: "wmoUnit:mm", value: null },
+      windSpeed: { unitCode: "wmoUnit:km_h-1", value: 27.792 },
+      windGust: { unitCode: "wmoUnit:km_h-1", value: null },
+    },
+  }, now.getTime());
+  assert.equal(obs.sky.rainWord, "Light");
+  assert.equal(obs.sky.intensity, "light");
+  assert.equal(obs.gustReported, false);
+  const hours = {
+    "2026-12-14T20": {
+      tempF: 61, pop: 75, precipIn: 0.22, text: "Heavy Rain", rain: true,
+      snow: false, ice: false, snowIn: 0, windMph: 15, gustMph: 41, gustSource: "forecast",
+    },
+  };
+  applyObservedGust(hours, obs, now);
+  const sky = applyObservedSky(hours, obs, now);
+  assert.equal(sky.used, true);
+  const hour = hours["2026-12-14T20"];
+  assert.equal(hour.rainSource, "measured");
+  assert.equal(hour.rainWord, "Light");
+  assert.equal(hour.pop, null);
+  assert.ok(hour.precipIn < 0.15);
+  assert.doesNotMatch(hour.text, /heavy rain/i);
+  const safety = safetyFor(hour, null, [], now);
+  assert.equal(safety.level, "caution");
+  assert.equal(safety.call, null);
+  const demand = weatherDemand({ ...hour, pop: 95 }, null);
+  assert.equal(/heavy/i.test(demand.label), false);
+  const dry = readStationObs({
+    properties: {
+      station: "https://api.weather.gov/stations/KPNE",
+      timestamp: new Date(now.getTime() - 5 * 60000).toISOString(),
+      textDescription: "Cloudy",
+      presentWeather: [],
+      precipitationLastHour: { unitCode: "wmoUnit:mm", value: 0 },
+      windSpeed: { unitCode: "wmoUnit:km_h-1", value: 16.56 },
+      windGust: { unitCode: "wmoUnit:km_h-1", value: null },
+    },
+  }, now.getTime());
+  assert.equal(dry.sky.rain, false);
+  assert.equal(dry.sky.rainWord, "None");
+});
+
+test("the hour bars keep one track, and the wind mark is taken out of the flow", () => {
+  const css = readFileSync(new URL("../css/app.css", import.meta.url), "utf8");
+  assert.match(css, /\.bar-track > i \{/);
+  assert.match(css, /\.bar-gust, \.bar-hold \{[^}]*position:\s*absolute/);
+  assert.doesNotMatch(css, /\.bar i \{/);
 });
 
 test("override copy names every serious condition", () => {

@@ -685,9 +685,10 @@ function windBits(ride) {
   const gustN = Number.isFinite(ride?.gustMph) ? Math.round(ride.gustMph) : null;
   const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
   const source = ride?.gustSource === "measured" ? "measured" : ride?.gustSource === "forecast" ? "forecast" : "";
+  const gustNamed = ride?.gustReported !== false && gustN != null && (gusty || source);
   let sub = "wind";
-  if (gustN != null && (gusty || source)) sub = source ? `${source} gust ${gustN}` : `gust ${gustN}`;
-  else if (source) sub = source;
+  if (gustNamed) sub = source ? `${source} gust ${gustN}` : `gust ${gustN}`;
+  else if (source) sub = `${source} wind`;
   return {
     value: windN == null ? "—" : `${windN}<small> mph</small>`,
     sub,
@@ -700,16 +701,22 @@ function insightHtml(parts, wx) {
   return `<p class="playbook"><b>${esc(view.headline)}</b><span>${esc(view.detail)}</span></p>`;
 }
 
+function rainBits(ride) {
+  if (ride?.rainSource === "measured") return { value: ride.rainWord || "—", sub: "measured" };
+  const pop = ride?.pop == null ? "—" : `${Math.round(ride.pop)}%`;
+  return { value: pop, sub: ride?.rainSource === "forecast" ? "forecast" : "rain" };
+}
+
 function wxRowHtml(ride) {
   const temp = ride.tempF == null ? "—" : `${Math.round(ride.tempF)}°`;
   const wind = windBits(ride);
-  const pop = ride.pop == null ? "—" : `${Math.round(ride.pop)}%`;
+  const rain = rainBits(ride);
   const set = splitClock(todaySun().sunset);
   const sunset = set.hm === "—" ? "—" : `${set.hm}<small>${esc(set.ap)}</small>`;
   return `<div class="wx-row">
     <div><b>${esc(temp)}</b><span>temp</span></div>
     <div><b>${wind.value}</b><span>${esc(wind.sub)}</span></div>
-    <div><b>${esc(pop)}</b><span>rain</span></div>
+    <div><b>${esc(rain.value)}</b><span>${esc(rain.sub)}</span></div>
     <button type="button" data-action="view" data-view="scooter"><b>${sunset}</b><span>sunset</span></button>
   </div>`;
 }
