@@ -89,6 +89,28 @@ function demoContext() {
       ctx: baseContext(clock, fillHours(clock, clearWx(52)), { events: [], games: [], holidays: [] }),
     };
   }
+  if (demo === "gust") {
+    const clock = zonedTimeToUtc(2026, 12, 14, 20, 3);
+    const hours = {};
+    for (let i = -4; i < 80; i++) {
+      const t = new Date(clock.getTime() + i * 3600000);
+      const hard = i >= 0 && i < 3;
+      hours[hourKey(t)] = {
+        tempF: 61,
+        pop: hard ? 75 : 10,
+        precipIn: 0.02,
+        snowIn: 0,
+        windMph: 16,
+        gustMph: hard ? 41 : 14,
+        gustSource: "forecast",
+        rain: hard,
+        snow: false,
+        ice: false,
+        text: hard ? "Heavy Rain" : "Cloudy",
+      };
+    }
+    return { clock, ctx: baseContext(clock, hours, { events: [], games: [], holidays: [] }) };
+  }
   const clock = zonedTimeToUtc(2026, 12, 11, 19, 5);
   const wx = { tempF: 38, pop: 90, precipIn: 0.1, snowIn: 0, windMph: 12, gustMph: 18, rain: true, snow: false, ice: false, text: "Rain" };
   const hours = {};
@@ -291,8 +313,9 @@ function renderNow() {
   const go = state.outlook.go || {};
   const parts = cur.parts || zonedParts(state.clock);
   const when = `${DAY_NAMES[parts.dow] || ""} ${daypart(parts.hour) === "late" ? "late night" : daypart(parts.hour)}`.trim();
+  const held = cur.safety?.level === "stop" || cur.safety?.level === "poor";
   root.innerHTML = `
-    <section class="vista" data-band="${esc(cur.band || "")}" data-visual="${esc(cur.visual || "")}" aria-label="Score ${cur.score} out of 100, ${esc(cur.verdict)}">
+    <section class="vista" data-band="${esc(cur.band || "")}" data-visual="${esc(cur.visual || "")}" data-hold="${held ? "yes" : "no"}" aria-label="Score ${cur.score} out of 100${held ? ", if it were safe" : ""}, ${esc(cur.verdict)}">
       <div class="vista-sky" aria-hidden="true">
         <i class="orb"></i>
         <i class="cloud a"></i>
@@ -301,7 +324,8 @@ function renderNow() {
       </div>
       <div class="vista-copy">
         <p class="vista-kicker">${esc(when)} · University City</p>
-        <div class="score">${cur.score}</div>
+        <div class="score${held ? " held" : ""}">${cur.score}</div>
+        ${held ? `<p class="score-note">if it were safe</p>` : ""}
         <div class="verdict">${esc(cur.verdict)}</div>
         <p class="cmp">${esc(cur.comparison || "")}</p>
         <p class="scene-line">${esc(sceneLine(cur))}</p>
@@ -660,9 +684,13 @@ function windBits(ride) {
   const windN = Number.isFinite(ride?.windMph) ? Math.round(ride.windMph) : null;
   const gustN = Number.isFinite(ride?.gustMph) ? Math.round(ride.gustMph) : null;
   const gusty = gustN != null && windN != null && gustN >= 12 && gustN >= windN + 6;
+  const source = ride?.gustSource === "measured" ? "measured" : ride?.gustSource === "forecast" ? "forecast" : "";
+  let sub = "wind";
+  if (gustN != null && (gusty || source)) sub = source ? `${source} gust ${gustN}` : `gust ${gustN}`;
+  else if (source) sub = source;
   return {
     value: windN == null ? "—" : `${windN}<small> mph</small>`,
-    sub: gusty ? `gust ${gustN}` : "wind",
+    sub,
   };
 }
 
@@ -835,7 +863,19 @@ function barHtml(h, opts = {}) {
   if (opts.pop && popN != null) bits.push(`rain ${popN}%`);
   const pay = payAt(h.at, h.score);
   if (pay) bits.push(pay);
-  return `<button type="button" class="bar${on}" data-action="bar" data-iso="${esc(h.at)}" data-band="${esc(h.band)}" style="--h:${h.score}" aria-label="${esc(bits.join(", "))}"><b class="bar-score">${h.score}</b>${weather}<span class="bar-track"><i></i></span><em>${esc(when)}</em></button>`;
+  const mark = holdMark(h);
+  if (mark) bits.push(h.safety.call || "ride override");
+  return `<button type="button" class="bar${on}" data-action="bar" data-iso="${esc(h.at)}" data-band="${esc(h.band)}" style="--h:${h.score}" aria-label="${esc(bits.join(", "))}"><b class="bar-score">${h.score}</b>${weather}${mark}<span class="bar-track"><i></i></span><em>${esc(when)}</em></button>`;
+}
+
+function holdMark(h) {
+  const level = h.safety?.level;
+  if (level !== "stop" && level !== "poor") return "";
+  const gust = (h.safety.trips || []).some((t) => t.id === "gust");
+  if (gust) {
+    return `<svg class="bar-gust" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 3.2h8.2a1.8 1.8 0 1 0-1.5-1.8M1 6.2h12a1.8 1.8 0 1 1-1.5 1.8M1 9.2h6.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+  }
+  return `<i class="bar-hold" aria-hidden="true"></i>`;
 }
 
 function factorHtml(row) {
@@ -983,7 +1023,7 @@ function renderScooter() {
     <section class="vista slim" data-visual="${esc(cur.visual || "")}">
       <div class="vista-sky" aria-hidden="true"><i class="orb"></i><svg class="skyline" viewBox="0 0 360 46" preserveAspectRatio="none"><path d="M0 46V28h18V16h16v12h14V8h22v18h16V14h18v16h24V10h20v18h22V6h18v20h28V12h16v14h22V18h24v12h18V20h22v8h18V46Z"/></svg></div>
       <div class="vista-copy">
-        <div class="safety-word">${esc(safetyWord(cur.safety.level))}</div>
+        <div class="safety-word">${esc(cur.safety.call || safetyWord(cur.safety.level))}</div>
         <p class="cmp">${esc(cur.safety.label || "")}</p>
         ${arcSvg(daylightModel())}
       </div>

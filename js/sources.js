@@ -7,6 +7,10 @@ const LON = -75.2036;
 const NWS_HOURLY = "https://api.weather.gov/gridpoints/PHI/48,79/forecast/hourly";
 const NWS_GRID = "https://api.weather.gov/gridpoints/PHI/48,79";
 const NWS_ALERTS = `https://api.weather.gov/alerts/active?point=${LAT},${LON}`;
+const KPHL_OBS = "https://api.weather.gov/stations/KPHL/observations/latest";
+const KPNE_OBS = "https://api.weather.gov/stations/KPNE/observations/latest";
+export const OBS_FRESH_MS = 90 * 60 * 1000;
+export const GUST_BIAS_MPH = 10;
 const OM = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,precipitation,snowfall,weather_code,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,snowfall,weather_code,wind_speed_10m,wind_gusts_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FNew_York&forecast_days=7`;
 const AQI_URL = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&current=us_aqi&hourly=us_aqi&timezone=America%2FNew_York&forecast_days=3`;
 
@@ -203,6 +207,10 @@ export function mergeWeather({ om, nwsHourly, nwsGrid, alerts, aqi }) {
     sources.aqi = { ok: false, error: aqi?.error || "unavailable" };
   }
 
+  for (const hour of Object.values(hours)) {
+    if (Number.isFinite(hour.gustMph)) hour.gustSource = hour.gustSource || "forecast";
+  }
+
   const live = Boolean(sources.openMeteo?.ok || sources.nwsHourly?.ok);
   return {
     hours,
@@ -244,15 +252,103 @@ function etKey(iso) {
   return `${bag.year}-${bag.month}-${bag.day}T${hour}`;
 }
 
+export function mphFromQuantity(q) {
+  if (!q || q.value == null || !Number.isFinite(Number(q.value))) return null;
+  const unit = String(q.unitCode || "");
+  const x = Number(q.value);
+  if (/km_h|km\/h/i.test(unit)) return x * 0.621371;
+  if (/m_s|m\/s/i.test(unit)) return x * 2.236936;
+  if (/kt|knot/i.test(unit)) return x * 1.15078;
+  if (/mi_h|mph/i.test(unit)) return x;
+  return null;
+}
+
+/** A station observation young enough to stand in for the current hour. */
+export function readStationObs(feature, now = Date.now()) {
+  const props = feature?.properties;
+  if (!props) return null;
+  const at = Date.parse(props.timestamp);
+  if (!Number.isFinite(at)) return null;
+  const ageMs = now - at;
+  if (ageMs < -2 * 60 * 1000 || ageMs > OBS_FRESH_MS) return null;
+  const gust = mphFromQuantity(props.windGust);
+  const wind = mphFromQuantity(props.windSpeed);
+  if (gust == null && wind == null) return null;
+  const station = String(props.station || "").split("/").pop() || "";
+  return {
+    station,
+    at: new Date(at).toISOString(),
+    ageMin: Math.round(ageMs / 60000),
+    gustMph: Math.round(gust == null ? wind : gust),
+    windMph: wind == null ? null : Math.round(wind),
+    gustReported: gust != null,
+  };
+}
+
+export function pickFreshObs(observations) {
+  const fresh = (observations || []).filter(Boolean);
+  return fresh.find((s) => s.station === "KPHL") || fresh[0] || null;
+}
+
+/**
+ * Current hour uses a fresh station gust. If the forecast for that hour is
+ * well above the station, later hours are scaled by the same ratio so one
+ * high model run does not keep the stop call up all evening.
+ */
+export function applyObservedGust(hours, obs, now = new Date()) {
+  const report = {
+    used: false,
+    station: obs?.station || null,
+    observedGust: Number.isFinite(obs?.gustMph) ? obs.gustMph : null,
+    modelGust: null,
+    bias: null,
+    factor: null,
+    dampened: false,
+  };
+  if (!obs || !Number.isFinite(obs.gustMph) || !hours) return report;
+  const key = etKey(now.toISOString());
+  if (!key || !hours[key]) return report;
+  const model = Number.isFinite(hours[key].gustMph) ? hours[key].gustMph : null;
+  report.modelGust = model;
+  report.used = true;
+  hours[key].gustMph = obs.gustMph;
+  hours[key].gustSource = "measured";
+  if (Number.isFinite(obs.windMph)) hours[key].windMph = obs.windMph;
+  if (!Number.isFinite(model) || model <= 0 || model - obs.gustMph < GUST_BIAS_MPH) return report;
+  const factor = obs.gustMph / model;
+  report.bias = Math.round((model - obs.gustMph) * 10) / 10;
+  report.factor = Math.round(factor * 100) / 100;
+  report.dampened = true;
+  for (const [stamp, hour] of Object.entries(hours)) {
+    if (stamp <= key || !Number.isFinite(hour.gustMph)) continue;
+    const floor = Number.isFinite(hour.windMph) ? Math.round(hour.windMph) : 0;
+    hour.gustMph = Math.max(floor, Math.round(hour.gustMph * factor));
+    hour.gustSource = "forecast";
+  }
+  return report;
+}
+
+export function correctGusts(merged, stationFeatures, now = new Date()) {
+  const obs = pickFreshObs((stationFeatures || []).map((feature) => readStationObs(feature, now.getTime())));
+  const gust = applyObservedGust(merged.hours, obs, now);
+  return { ...merged, gust };
+}
+
 export async function fetchLiveWeather() {
-  const [om, nwsHourly, nwsGrid, alerts, aqi] = await Promise.all([
+  const [om, nwsHourly, nwsGrid, alerts, aqi, kphl, kpne] = await Promise.all([
     attempt("open-meteo", OM, 12000),
     attempt("nws-hourly", NWS_HOURLY, 12000),
     attempt("nws-grid", NWS_GRID, 15000),
     attempt("nws-alerts", NWS_ALERTS, 12000),
     attempt("aqi", AQI_URL, 12000),
+    attempt("kphl", KPHL_OBS, 12000),
+    attempt("kpne", KPNE_OBS, 12000),
   ]);
-  return mergeWeather({ om, nwsHourly, nwsGrid, alerts, aqi });
+  const merged = mergeWeather({ om, nwsHourly, nwsGrid, alerts, aqi });
+  merged.sources.kphl = { ok: Boolean(kphl?.ok), error: kphl?.ok ? null : kphl?.error || "unavailable" };
+  merged.sources.kpne = { ok: Boolean(kpne?.ok), error: kpne?.ok ? null : kpne?.error || "unavailable" };
+  const features = [kphl?.ok ? kphl.data : null, kpne?.ok ? kpne.data : null].filter(Boolean);
+  return correctGusts(merged, features, new Date());
 }
 
 export async function fetchArchiveWeather(startDate, endDate) {
@@ -299,6 +395,7 @@ export function compactHours(hours) {
       snowIn: wx.snowIn || 0,
       windMph: wx.windMph,
       gustMph: wx.gustMph,
+      gustSource: wx.gustSource || "",
       rain: Boolean(wx.rain),
       snow: Boolean(wx.snow),
       ice: Boolean(wx.ice),

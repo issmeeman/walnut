@@ -141,23 +141,15 @@ function overlaps(a, b) {
 }
 
 export function goCall(current, hours, windows, now) {
-  if (current.safety.level === "stop") {
-    return {
-      action: "stop",
-      title: "Stay off the scooter",
-      detail: current.safety.label,
-    };
-  }
   const stopAt = planStop(hours);
   const stopDetail = stopAt ? `A natural stop is around ${formatTime(stopAt)}.` : "";
-  if (current.safety.level === "poor" && current.score < 80) {
-    return { action: "skip", title: "The ride is rough", detail: current.safety.label };
-  }
-  if (current.safety.level === "poor") {
+  if (current.safety.level === "stop" || current.safety.level === "poor") {
+    const title = current.safety.call || current.safety.label;
+    const money = current.safety.level === "poor" && current.score >= 80 ? "The money is there." : "";
     return {
-      action: "rough",
-      title: "The money is there. The ride is rough.",
-      detail: `${current.safety.label} ${stopDetail}`.trim(),
+      action: current.safety.level === "stop" ? "stop" : current.score >= 80 ? "rough" : "skip",
+      title,
+      detail: `${current.safety.label || ""} ${money} ${stopDetail}`.trim(),
     };
   }
   if (!current.unconfirmed && current.score >= 83) {

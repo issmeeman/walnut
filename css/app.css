@@ -337,6 +337,19 @@ body[data-wx="snow"] {
   font-variant-numeric: tabular-nums;
 }
 .bar-pop.wet { color: #9ecbff; }
+.bar-gust, .bar-hold {
+  display: block;
+  width: 14px;
+  height: 10px;
+  margin-top: 1px;
+  color: #ffb1a8;
+}
+.bar-hold {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffb1a8;
+}
 .bar-track {
   width: 100%;
   height: 64px;
@@ -774,6 +787,25 @@ body[data-wx="snow"] .cloud { display: block; }
 .skyline path { fill: rgba(7, 10, 18, 0.72); }
 .vista-copy { position: relative; z-index: 1; text-align: center; }
 .vista .score { font-size: 4.35rem; text-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); }
+.vista[data-hold="yes"] .score {
+  opacity: 0.45;
+  font-size: 3.15rem;
+}
+.score-note {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.vista[data-hold="yes"] .verdict {
+  font-size: 1.12rem;
+  line-height: 1.25;
+  max-width: 22rem;
+  margin-left: auto;
+  margin-right: auto;
+}
 .vista .verdict { text-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .vista-kicker, .scene-line {
   color: rgba(255, 255, 255, 0.86);

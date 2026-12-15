@@ -335,15 +335,41 @@ export function proPoints(games, date) {
 
 const SAFETY_RANK = { unknown: 0, good: 0, caution: 1, poor: 2, stop: 3 };
 
+export function joinReasons(phrases) {
+  const clean = (phrases || []).filter(Boolean);
+  if (!clean.length) return "";
+  if (clean.length === 1) return clean[0];
+  if (clean.length === 2) return `${clean[0]} and ${clean[1]}`;
+  return `${clean.slice(0, -1).join(", ")} and ${clean[clean.length - 1]}`;
+}
+
+/** Plain line for a stop or poor override. Null when the demand verdict still stands. */
+export function overrideCall(level, trips) {
+  if (level !== "stop" && level !== "poor") return null;
+  const serious = (trips || []).filter((t) => t.level === "stop" || t.level === "poor");
+  const phrase = joinReasons(serious.map((t) => t.phrase));
+  if (!phrase) return null;
+  const lead = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  return level === "stop" ? `${lead} · stay off the scooter` : `${lead} · the ride is rough`;
+}
+
 export function safetyFor(wx, aqi, alerts, date) {
   const notes = [];
+  const trips = [];
   let level = wx && Number.isFinite(wx.tempF) ? "good" : "unknown";
-  const bump = (lv, note) => {
+  const bump = (lv, note, trip) => {
     if ((SAFETY_RANK[lv] || 0) > (SAFETY_RANK[level] || 0)) level = lv;
     if (note && !notes.includes(note)) notes.push(note);
+    if (trip && !trips.some((t) => t.id === trip.id)) trips.push({ ...trip, level: lv });
   };
   if (!wx || !Number.isFinite(wx.tempF)) {
-    return { level: "unknown", label: "No hourly weather for this hour.", notes: ["No hourly weather for this hour."] };
+    return {
+      level: "unknown",
+      label: "No hourly weather for this hour.",
+      notes: ["No hourly weather for this hour."],
+      trips: [],
+      call: null,
+    };
   }
   const t = date.getTime();
   for (const a of alerts || []) {
@@ -352,31 +378,49 @@ export function safetyFor(wx, aqi, alerts, date) {
     if (Number.isFinite(on) && t < on) continue;
     if (Number.isFinite(off) && t > off) continue;
     const name = `${a.event || ""} ${a.headline || ""}`;
-    if (/ice|freezing rain|sleet/i.test(name)) bump("stop", a.event || "Ice alert");
-    else if (/blizzard|snow squall|winter storm/i.test(name)) bump("stop", a.event || "Winter storm");
-    else if (/tornado|severe thunderstorm/i.test(name)) bump("stop", a.event || "Severe storm");
-    else if (/high wind|wind advisory|wind warning/i.test(name)) bump("poor", a.event || "Wind alert");
-    else if (/flood|excessive heat|extreme cold/i.test(name)) bump("caution", a.event || "Weather alert");
+    const event = a.event || "Weather alert";
+    if (/ice|freezing rain|sleet/i.test(name)) bump("stop", event, { id: "alert-ice", phrase: event });
+    else if (/blizzard|snow squall|winter storm/i.test(name)) bump("stop", event, { id: "alert-snow", phrase: event });
+    else if (/tornado|severe thunderstorm/i.test(name)) bump("stop", event, { id: "alert-storm", phrase: event });
+    else if (/high wind|wind advisory|wind warning/i.test(name)) bump("poor", event, { id: "alert-wind", phrase: event });
+    else if (/flood|excessive heat|extreme cold/i.test(name)) bump("caution", event, { id: "alert", phrase: event });
   }
-  if (wx.ice) bump("stop", "Ice or freezing rain. Don't ride.");
-  if (finite(wx.snowIn) >= 0.3 || /heavy snow|blizzard/i.test(wx.text || "")) bump("stop", "Snow is sticking. Don't ride.");
-  else if (wx.snow || finite(wx.snowIn) > 0.01) bump("poor", "Snow. Traction will be bad.");
+  if (wx.ice) bump("stop", "Ice or freezing rain. Don't ride.", { id: "ice", phrase: "ice" });
+  if (finite(wx.snowIn) >= 0.3 || /heavy snow|blizzard/i.test(wx.text || "")) {
+    bump("stop", "Snow is sticking. Don't ride.", { id: "snow", phrase: "sticking snow" });
+  } else if (wx.snow || finite(wx.snowIn) > 0.01) {
+    bump("poor", "Snow. Traction will be bad.", { id: "snow", phrase: "snow" });
+  }
   const gust = finite(wx.gustMph, finite(wx.windMph));
-  if (gust >= 38) bump("stop", `Gusts around ${Math.round(gust)} mph. Too much for a scooter.`);
-  else if (gust >= 28) bump("poor", `Gusts around ${Math.round(gust)} mph.`);
-  else if (finite(wx.windMph) >= 20) bump("caution", `Wind around ${Math.round(wx.windMph)} mph.`);
-  if (wx.tempF <= 8) bump("stop", `${Math.round(wx.tempF)}°F is too cold to ride.`);
-  else if (wx.tempF <= 18) bump("poor", `${Math.round(wx.tempF)}°F. Range drops and hands go numb.`);
-  else if (wx.tempF <= 32) bump("caution", "Below freezing. Battery range will be shorter.");
-  if (finite(wx.precipIn) >= 0.15 || /heavy rain|thunderstorm/i.test(wx.text || "")) bump("poor", "Heavy rain. Brakes and sight lines get worse.");
-  else if (wx.rain || finite(wx.pop) >= 50) bump("caution", "Wet pavement.");
-  if (finite(aqi) >= 150) bump("caution", `Air quality is ${Math.round(aqi)}. A hard ride will feel it.`);
+  if (gust >= 38) {
+    bump("stop", `Gusts around ${Math.round(gust)} mph. Too much for a scooter.`, {
+      id: "gust",
+      phrase: `gusts to ${Math.round(gust)} mph`,
+    });
+  } else if (gust >= 28) {
+    bump("poor", `Gusts around ${Math.round(gust)} mph.`, { id: "gust", phrase: `gusts to ${Math.round(gust)} mph` });
+  } else if (finite(wx.windMph) >= 20) {
+    bump("caution", `Wind around ${Math.round(wx.windMph)} mph.`, { id: "wind", phrase: `wind at ${Math.round(wx.windMph)} mph` });
+  }
+  if (wx.tempF <= 8) {
+    bump("stop", `${Math.round(wx.tempF)}°F is too cold to ride.`, { id: "cold", phrase: `${Math.round(wx.tempF)}°F` });
+  } else if (wx.tempF <= 18) {
+    bump("poor", `${Math.round(wx.tempF)}°F. Range drops and hands go numb.`, { id: "cold", phrase: `${Math.round(wx.tempF)}°F` });
+  } else if (wx.tempF <= 32) {
+    bump("caution", "Below freezing. Battery range will be shorter.", { id: "cold", phrase: "below freezing" });
+  }
+  if (finite(wx.precipIn) >= 0.15 || /heavy rain|thunderstorm/i.test(wx.text || "")) {
+    bump("poor", "Heavy rain. Brakes and sight lines get worse.", { id: "rain", phrase: "heavy rain" });
+  } else if (wx.rain || finite(wx.pop) >= 50) {
+    bump("caution", "Wet pavement.", { id: "rain", phrase: "wet pavement" });
+  }
+  if (finite(aqi) >= 150) bump("caution", `Air quality is ${Math.round(aqi)}. A hard ride will feel it.`, { id: "aqi", phrase: `air quality ${Math.round(aqi)}` });
   else if (finite(aqi) >= 100) notes.push(`Air quality is ${Math.round(aqi)}, rough if you're sensitive.`);
   const base =
     level === "good" ? "Fine for the scooter." : level === "unknown" ? "Ride conditions unknown." : notes[0];
   const light = level === "unknown" ? "" : daylightLine(date);
   const label = light ? `${base} ${light}` : base;
-  return { level, label, notes };
+  return { level, label, notes, trips, call: overrideCall(level, trips) };
 }
 
 function daylightLine(date) {
@@ -660,7 +704,7 @@ export function scoreAt(date, ctx) {
     comparison,
     band,
     visual,
-    verdict: visual === "stop" ? "Don't ride" : visual === "rough" ? "Rough ride" : verdictFor(band),
+    verdict: safety.call || (visual === "rough" ? "Rough ride" : verdictFor(band)),
     kicker,
     why,
     celebrate,
@@ -691,6 +735,7 @@ export function scoreAt(date, ctx) {
       tempF: actual.wx?.tempF ?? null,
       windMph: actual.wx?.windMph ?? null,
       gustMph: actual.wx?.gustMph ?? null,
+      gustSource: actual.wx?.gustSource || "",
       pop: actual.wx?.pop ?? null,
       text: actual.wx?.text || "",
     },
