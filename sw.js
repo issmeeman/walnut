@@ -1,4 +1,4 @@
-const SHELL = "walnut-shell-v18";
+const SHELL = "walnut-shell-v19";
 const PREFS_CACHE = "walnut-prefs";
 const NETWORK_TIMEOUT_MS = 8000;
 const SHELL_PREFIX = "walnut-shell-";
@@ -44,6 +44,7 @@ const PRECACHE = [
   "./js/app.js",
   "./js/score.js",
   "./js/outlook.js",
+  "./js/recommend.js",
   "./js/learn.js",
   "./js/seeds.js",
   "./js/pulse.js",

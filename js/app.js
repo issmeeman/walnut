@@ -5,6 +5,7 @@ import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.js";
+import { recommendDash } from "./recommend.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
@@ -54,6 +55,9 @@ const state = {
   registration: null,
   heldScore: false,
   bootFailed: false,
+  dashHours: "",
+  dashAsked: false,
+  dashPlan: null,
 };
 
 const THEME = {
@@ -211,6 +215,14 @@ function recompute() {
   if (packed) state.learning = ctx.learning;
   state.outlook = buildOutlook(state.clock, ctx, 24 * 7);
   state.outlook.current.confidence = state.outlook.hours[0].confidence;
+  if (state.dashAsked) {
+    state.dashPlan = recommendDash({
+      now: state.clock,
+      hours: state.dashHours,
+      ctx,
+      shifts: state.log.shifts,
+    });
+  }
   paint();
   if (!demo) {
     saveLast({
@@ -233,6 +245,7 @@ function recompute() {
 }
 
 function paint() {
+  const dashTyping = document.activeElement?.id === "dash-hours";
   const cur = state.outlook?.current;
   if (cur) {
     document.body.dataset.visual = cur.visual;
@@ -245,6 +258,16 @@ function paint() {
   const typing = document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   const active = typing ? document.activeElement.closest("[data-view-root]")?.dataset.viewRoot : null;
   renderNow();
+  if (dashTyping) {
+    const input = document.getElementById("dash-hours");
+    if (input) {
+      try {
+        input.focus({ preventScroll: true });
+      } catch {
+        input.focus();
+      }
+    }
+  }
   if (active !== "hours") renderHours();
   if (active !== "scooter") renderScooter();
   if (active !== "log") renderLog();
@@ -336,6 +359,7 @@ function renderNow() {
       ${insightHtml(parts, cur.wx)}
     </section>
     ${go.title ? `<p class="call-strip ${esc(go.action || "")}">${esc(go.title)}</p>` : ""}
+    ${dashHtml()}
     <section class="block hours-block">
       <header class="curve-head">
         <h2>Next hours</h2>
@@ -362,6 +386,43 @@ function renderNow() {
       ${badgeHtml()}
     </details>
   `;
+}
+
+function dashHtml() {
+  const value = state.dashHours ?? "";
+  const plan = state.dashPlan;
+  let body = `<p class="tiny">Best stretches left today, through 11:59 PM.</p>`;
+  if (plan && !plan.ok) body = `<p class="err" role="alert">${esc(plan.error)}</p>`;
+  else if (plan?.ok) body = dashPlanHtml(plan);
+  return `<section class="block dash-rec" aria-label="Dash recommender">
+    <h2>Dash recommender</h2>
+    <form class="dash-form" id="dash-form">
+      <label>Hours before 11:59 PM
+        <input id="dash-hours" type="number" inputmode="decimal" min="0.5" step="0.5" placeholder="3" enterkeyhint="go" autocomplete="off" value="${esc(value)}">
+      </label>
+      <button class="primary" type="submit">Plan it</button>
+    </form>
+    ${body}
+  </section>`;
+}
+
+function dashPlanHtml(plan) {
+  const summary = plan.summary ? `<p class="dash-summary">${esc(plan.summary)}</p>` : "";
+  const items = (plan.lines || []).map((line) => {
+    if (line.kind === "go") {
+      return `<li><b>${esc(line.text)}</b><span class="when">${esc(line.detail || "")}</span>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+    }
+    if (line.kind === "charge") {
+      return `<li class="charge"><b>${esc(line.text)}</b>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+    }
+    if (line.kind === "skip" || line.kind === "empty") {
+      return `<li class="skip"><b>${esc(line.text)}</b>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+    }
+    return "";
+  }).join("");
+  const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
+  const notes = (plan.notes || []).map((note) => `<p class="tiny dash-note">${esc(note)}</p>`).join("");
+  return `${summary}${list}${notes}`;
 }
 
 const SKY_THEME = { night: "#070b16", dawn: "#2a2444", day: "#1a4f86", golden: "#3a4038", dusk: "#241c28" };
@@ -1754,6 +1815,20 @@ function bind() {
     } else if (action === "copy-sub") {
       await copySub();
     }
+  });
+
+  document.body.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!form || form.id !== "dash-form") return;
+    event.preventDefault();
+    const input = form.querySelector("#dash-hours");
+    if (input) state.dashHours = input.value;
+    state.dashAsked = true;
+    recompute();
+  });
+
+  document.body.addEventListener("input", (event) => {
+    if (event.target?.id === "dash-hours") state.dashHours = event.target.value;
   });
 
   document.body.addEventListener("change", async (event) => {
