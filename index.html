@@ -61,5 +61,72 @@
     <div id="sheet" class="sheet" hidden></div>
   </div>
   <script type="module" src="./js/app.js"></script>
+  <script>
+    (function () {
+      var LAST = "walnut.last";
+      var WATCH_MS = 12000;
+      var SCRIPT_FAIL = "Couldn't load the score. Close Walnut and open it again.";
+      function esc(value) {
+        return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+        });
+      }
+      function readLast() {
+        try {
+          var raw = localStorage.getItem(LAST);
+          if (!raw) return null;
+          var last = JSON.parse(raw);
+          if (!last || !isFinite(Number(last.score))) return null;
+          return last;
+        } catch (err) {
+          return null;
+        }
+      }
+      function paintSaved(last) {
+        document.body.dataset.visual = last.visual || "okay";
+        var root = document.getElementById("view-now");
+        if (!root) return;
+        root.innerHTML = '<section class="vista" data-visual="' + esc(last.visual || "okay") + '" aria-label="Saved score ' + esc(last.score) + '"><div class="vista-copy"><div class="score">' + esc(last.score) + '</div><div class="verdict">' + esc(last.verdict || "") + '</div><p class="cmp">Saved on this phone</p></div></section>';
+        var label = document.getElementById("status-label");
+        var dot = document.getElementById("live-dot");
+        if (label) label.textContent = "Saved";
+        if (dot) dot.className = "dot snap";
+      }
+      function showFailure() {
+        if (window.__walnutReady) return;
+        var root = document.getElementById("view-now");
+        var score = root && root.querySelector(".score");
+        var label = document.getElementById("status-label");
+        var dot = document.getElementById("live-dot");
+        if (score && String(score.textContent || "").trim()) {
+          if (label) label.textContent = "Saved";
+          if (dot) dot.className = "dot snap";
+          return;
+        }
+        if (label) label.textContent = "Offline";
+        if (dot) dot.className = "dot off";
+        if (root) root.innerHTML = '<p class="cmp">' + esc(SCRIPT_FAIL) + '</p>';
+      }
+      var last = readLast();
+      if (last) paintSaved(last);
+      else {
+        var opening = document.getElementById("view-now");
+        if (opening && !opening.textContent.trim()) opening.innerHTML = '<p class="cmp">Opening the forecast…</p>';
+      }
+      var moduleScript = document.querySelector('script[type="module"]');
+      if (moduleScript) moduleScript.addEventListener("error", showFailure);
+      setTimeout(showFailure, WATCH_MS);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          if (window.__walnutReady || window.__walnutReloading) return;
+          window.__walnutReloading = true;
+          location.reload();
+        });
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (reg && typeof reg.update === "function") reg.update();
+        }).catch(function () {});
+      }
+    })();
+  </script>
 </body>
 </html>

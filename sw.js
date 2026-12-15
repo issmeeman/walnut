@@ -1,5 +1,7 @@
-const SHELL = "walnut-shell-v17";
+const SHELL = "walnut-shell-v18";
 const PREFS_CACHE = "walnut-prefs";
+const NETWORK_TIMEOUT_MS = 8000;
+const SHELL_PREFIX = "walnut-shell-";
 
 function scopeUrl(path) {
   return new URL(path, self.registration.scope);
@@ -65,18 +67,31 @@ const PRECACHE = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL).then(async (cache) => {
-      await Promise.all(PRECACHE.map((url) => cache.add(scopeUrl(url).href).catch(() => null)));
+    (async () => {
+      const cache = await caches.open(SHELL);
+      // Copy the previous shell first so a stalled precache cannot skipWaiting into an empty cache.
+      await Promise.race([
+        seedPreviousShell(cache),
+        new Promise((resolve) => setTimeout(resolve, 4000)),
+      ]);
+      await Promise.race([
+        Promise.all(PRECACHE.map((url) => refreshPrecache(cache, url))),
+        new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS + 4000)),
+      ]);
       await self.skipWaiting();
-    })
+    })()
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== SHELL && k !== PREFS_CACHE).map((k) => caches.delete(k)));
+      const cache = await caches.open(SHELL);
+      const ready = await cache.match(scopeUrl("./js/app.js"));
+      if (ready) {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k !== SHELL && k !== PREFS_CACHE).map((k) => caches.delete(k)));
+      }
       await self.clients.claim();
     })()
   );
@@ -96,30 +111,150 @@ self.addEventListener("fetch", (event) => {
   });
   if (plan === "bypass") return;
   if (plan === "network") {
-    event.respondWith(networkFirst(event.request));
+    event.respondWith(networkFirst(event, event.request));
     return;
   }
   event.respondWith(cacheFirst(event.request));
 });
 
-async function networkFirst(request) {
-  const cache = await caches.open(SHELL);
+// iOS leaves fetch(event.request) pending forever on some no-cache and stalled
+// requests. Fetch the URL with our own timeout, and never block the response on cache.put.
+async function fetchFresh(request) {
+  const url = typeof request === "string" ? request : request.url;
+  const ctrl = new AbortController();
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      ctrl.abort();
+      reject(new Error("timeout"));
+    }, NETWORK_TIMEOUT_MS);
+  });
   try {
-    const fresh = await fetch(request);
-    if (fresh.ok) await cache.put(request, fresh.clone());
-    return fresh;
-  } catch {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    if (request.mode === "navigate") {
-      const shell = (await cache.match(scopeUrl("./index.html"))) || (await cache.match(scopeUrl("./")));
-      if (shell) return shell;
-    }
-    return new Response("Offline. Open Walnut once online so the last score can be saved on this phone.", {
-      status: 503,
-      headers: { "Content-Type": "text/plain" },
-    });
+    return await Promise.race([
+      fetch(url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+        signal: ctrl.signal,
+      }),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+function shellRequest(request) {
+  if (request.mode === "navigate") return true;
+  const path = new URL(request.url).pathname;
+  return (
+    path.endsWith(".js") ||
+    path.endsWith(".mjs") ||
+    path.endsWith(".css") ||
+    path.endsWith(".html") ||
+    path.endsWith(".webmanifest") ||
+    path.endsWith("/")
+  );
+}
+
+async function openCache() {
+  return Promise.race([
+    caches.open(SHELL).catch(() => null),
+    new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+  ]);
+}
+
+async function revalidate(cache, request) {
+  try {
+    const fresh = await fetchFresh(request);
+    if (fresh && fresh.ok && cache) await cache.put(request, fresh.clone());
+  } catch {
+    /* keep the stored copy */
+  }
+}
+
+async function networkFirst(event, request) {
+  const cache = await openCache();
+  const cached = (cache && (await cache.match(request))) || (await matchStored(request));
+  // A stored script or page has to win immediately. Waiting on a stalled radio
+  // here is what left the iPhone on the blank Checking shell.
+  if (cached && shellRequest(request)) {
+    event.waitUntil(revalidate(cache, request));
+    return cached.clone();
+  }
+  let fresh = null;
+  try {
+    fresh = await fetchFresh(request);
+  } catch {
+    fresh = null;
+  }
+  if (fresh && fresh.ok) {
+    if (cache) {
+      try {
+        const copy = fresh.clone();
+        event.waitUntil(cache.put(request, copy).catch(() => {}));
+      } catch {
+        /* returning the body matters more than storing it */
+      }
+    }
+    return fresh;
+  }
+  if (cached) return cached.clone();
+  if (fresh) return fresh;
+  if (request.mode === "navigate") {
+    const shell = (await matchStored(scopeUrl("./index.html"))) || (await matchStored(scopeUrl("./")));
+    if (shell) return shell;
+  }
+  return new Response("Offline. Open Walnut once online so the last score can be saved on this phone.", {
+    status: 503,
+    headers: { "Content-Type": "text/plain" },
+  });
+}
+
+async function seedPreviousShell(cache) {
+  try {
+    const keys = await caches.keys();
+    const previous = keys.filter((k) => k.startsWith(SHELL_PREFIX) && k !== SHELL);
+    for (const name of previous) {
+      const old = await caches.open(name);
+      const reqs = await old.keys();
+      await Promise.all(reqs.map(async (req) => {
+        try {
+          const res = await old.match(req);
+          if (res) await cache.put(req, res.clone());
+        } catch {
+          /* skip a bad entry */
+        }
+      }));
+    }
+  } catch {
+    /* install still calls skipWaiting */
+  }
+}
+
+async function refreshPrecache(cache, url) {
+  try {
+    const href = scopeUrl(url).href;
+    const res = await fetchFresh(href);
+    if (res && res.ok) await cache.put(href, res);
+  } catch {
+    /* the seeded copy stays */
+  }
+}
+
+async function matchStored(request) {
+  try {
+    const keys = await caches.keys();
+    const names = [SHELL, ...keys.filter((k) => k.startsWith(SHELL_PREFIX) && k !== SHELL)];
+    for (const name of names) {
+      const cache = await caches.open(name);
+      const hit = await cache.match(request);
+      if (hit) return hit;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 async function cacheFirst(request) {

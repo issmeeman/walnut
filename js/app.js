@@ -13,7 +13,7 @@ import { HOME, clamp, esc, signed } from "./util.js";
 import { exportPayload, loadLast, loadLog, loadPushRecord, mergeImport, saveLast, saveLog, savePushRecord } from "./storage.js";
 import { insightView } from "./insights.js";
 import { DAY_NAMES, daypart, formatTime, formatUpdated, formatWhen, hourKey, zonedParts, zonedTimeToUtc } from "./time.js";
-import { REFRESH_STAMP, nextControllerState, refreshFeedback, requestAppUpdate } from "./update.js";
+import { FAIL_NOTE, NETWORK_TIMEOUT_MS, REFRESH_STAMP, STALE_NOTE, abortAfter, nextControllerState, refreshFeedback, requestAppUpdate, startupOutcome, startupPaint, within } from "./update.js";
 import { sunTimes } from "./sun.js";
 
 function appRoot() {
@@ -52,6 +52,8 @@ const state = {
   refreshing: false,
   refreshNote: "",
   registration: null,
+  heldScore: false,
+  bootFailed: false,
 };
 
 const THEME = {
@@ -287,10 +289,10 @@ function renderStatus() {
   if (state.weather?.live) {
     label.textContent = "Live";
     dot.classList.add("on");
-  } else if (state.snapshot?.weatherHours && Object.keys(state.snapshot.weatherHours).length) {
+  } else if (hasForecast() || state.heldScore) {
     label.textContent = "Saved";
     dot.classList.add("snap");
-  } else if (state.offline) {
+  } else if (state.offline || state.bootFailed) {
     label.textContent = "Offline";
     dot.classList.add("off");
   } else {
@@ -1609,8 +1611,28 @@ function sourceLine(name, status) {
   return `<div class="source"><b>${esc(name)}</b><span>${esc(label)}</span></div>`;
 }
 
+function hasForecast() {
+  return Boolean(state.snapshot?.weatherHours && Object.keys(state.snapshot.weatherHours).length);
+}
+
+function paintOpening(opening) {
+  const root = document.getElementById("view-now");
+  if (!root || !opening) return;
+  if (opening.kind === "saved") {
+    document.body.dataset.visual = opening.visual || "okay";
+    const when = opening.at ? `Saved ${formatWhen(new Date(opening.at))}` : "Saved on this phone";
+    root.innerHTML = `<section class="vista" data-visual="${esc(opening.visual || "okay")}" aria-label="Saved score ${esc(String(opening.score))}"><div class="vista-copy"><div class="score">${esc(String(opening.score))}</div><div class="verdict">${esc(opening.verdict || "")}</div><p class="cmp">${esc(when)}</p></div></section>`;
+    state.heldScore = true;
+    state.bootFailed = false;
+  } else {
+    state.heldScore = false;
+    root.innerHTML = `<p class="cmp">${esc(opening.text || "Opening the forecast…")}</p>`;
+  }
+  renderStatus();
+}
+
 async function loadSnapshot() {
-  const res = await fetch(appUrl("data/snapshot.json"), { cache: "no-cache" });
+  const res = await fetch(appUrl("data/snapshot.json"), { cache: "no-store", signal: abortAfter(NETWORK_TIMEOUT_MS) });
   if (!res.ok) throw new Error(String(res.status));
   state.snapshot = await res.json();
   state.games = state.snapshot.games || [];
@@ -1809,19 +1831,19 @@ async function refreshNow() {
     return;
   }
   state.clock = new Date();
-  let snapshotOk = true;
-  try {
-    await loadSnapshot();
-  } catch {
-    snapshotOk = false;
-  }
-  await loadWeather();
-  await refreshBoards().catch(() => {});
-  await requestAppUpdate(state.registration).catch(() => {});
+  const snap = await within(() => loadSnapshot(), NETWORK_TIMEOUT_MS);
+  const weather = await within(() => loadWeather(), NETWORK_TIMEOUT_MS);
+  await within(() => refreshBoards(), NETWORK_TIMEOUT_MS);
+  await within(() => requestAppUpdate(state.registration), NETWORK_TIMEOUT_MS);
   state.refreshing = false;
-  if (!snapshotOk && !state.weather?.live) {
-    state.refreshNote = "Couldn't refresh. The last score is still here.";
+  const snapshotOk = !snap.timedOut && !snap.error && hasForecast();
+  const live = !weather.timedOut && !weather.error && Boolean(state.weather?.live);
+  if (!snapshotOk && !live) {
+    state.refreshNote = state.outlook || state.heldScore ? STALE_NOTE : FAIL_NOTE;
+    if (!state.outlook && !state.heldScore) state.bootFailed = true;
   } else {
+    state.bootFailed = false;
+    state.heldScore = false;
     const at = new Date();
     state.refreshNote = refreshFeedback(at);
     try {
@@ -1830,7 +1852,8 @@ async function refreshNow() {
       /* private mode */
     }
   }
-  recompute();
+  if (state.outlook || hasForecast() || state.weather) recompute();
+  else renderStatus();
 }
 
 async function boot() {
@@ -1839,24 +1862,79 @@ async function boot() {
   state.lookup = defaultLookup(new Date());
   state.refreshNote = storedRefreshNote();
   if (demo) {
+    window.__walnutReady = true;
     recompute();
     return;
   }
+  const opening = startupPaint(loadLast());
+  paintOpening(opening);
+  window.__walnutReady = true;
   watchUpdates();
-  try {
-    const cfg = await fetch(appUrl("data/push-public.json"), { cache: "no-cache" }).then((r) => r.json());
-    state.pushPublic = cfg.publicKey || "";
-  } catch {
+  const cfgPromise = within(
+    () => fetch(appUrl("data/push-public.json"), { cache: "no-store", signal: abortAfter(NETWORK_TIMEOUT_MS) }).then((r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    }),
+    NETWORK_TIMEOUT_MS
+  );
+  cfgPromise.then((cfg) => {
+    state.pushPublic = cfg.value?.publicKey || "";
+  }).catch(() => {
     state.pushPublic = "";
+  });
+  const snapPromise = loadSnapshot().catch(() => {});
+  const weatherPromise = loadWeather();
+  const snapWait = within(snapPromise, NETWORK_TIMEOUT_MS);
+  const weatherWait = within(weatherPromise, NETWORK_TIMEOUT_MS);
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearInterval(tick);
+      resolve();
+    };
+    const tick = setInterval(() => {
+      if (state.weather?.live || hasForecast()) finish();
+    }, 150);
+    Promise.all([snapWait, weatherWait]).then(finish);
+  });
+  const boardPromise = refreshBoards().catch(() => {});
+  const outcome = startupOutcome({
+    live: Boolean(state.weather?.live),
+    snapshotOk: hasForecast(),
+    saved: opening.kind === "saved",
+  });
+  if (outcome.paint === "score") {
+    state.heldScore = false;
+    state.bootFailed = false;
+    state.refreshNote = state.refreshNote || outcome.note;
+    recompute();
+  } else if (outcome.paint === "saved") {
+    state.heldScore = true;
+    state.bootFailed = false;
+    state.refreshNote = outcome.note;
+    renderStatus();
+  } else {
+    state.heldScore = false;
+    state.bootFailed = true;
+    state.offline = true;
+    state.refreshNote = outcome.note;
+    const root = document.getElementById("view-now");
+    if (root) root.innerHTML = `<p class="cmp">${esc(outcome.note || FAIL_NOTE)}</p>`;
+    renderStatus();
   }
-  const last = loadLast();
-  if (last) {
-    document.body.dataset.visual = last.visual || "okay";
-    document.getElementById("view-now").innerHTML = `<section class="sky" aria-label="Saved score ${esc(String(last.score))}"><div class="score">${esc(String(last.score))}</div><div class="verdict">${esc(last.verdict || "")}</div><p class="cmp">Saved ${esc(formatWhen(new Date(last.at)))}</p></section>`;
-  }
-  await Promise.allSettled([loadSnapshot().catch(() => { state.snapshot = null; }), loadWeather()]);
-  await refreshBoards().catch(() => {});
-  recompute();
+  const finishLate = () => {
+    if (!hasForecast() && !state.weather?.live) return;
+    state.heldScore = false;
+    state.bootFailed = false;
+    state.offline = false;
+    recompute();
+  };
+  Promise.allSettled([snapPromise, weatherPromise]).then(finishLate);
+  boardPromise.then(() => {
+    if (state.outlook || hasForecast() || state.weather?.live) recompute();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     if (state.outlook) setBadge(state.outlook.current.score);
@@ -1864,13 +1942,28 @@ async function boot() {
   });
   setInterval(() => {
     state.clock = new Date();
-    recompute();
+    if (state.outlook) recompute();
   }, 60000);
   setInterval(() => {
-    loadWeather().then(() => recompute());
+    loadWeather().then(() => {
+      if (state.weather?.live || hasForecast()) {
+        state.heldScore = false;
+        state.bootFailed = false;
+        recompute();
+      }
+    });
   }, 120000);
   setInterval(() => {
-    loadSnapshot().then(() => refreshBoards()).then(() => recompute()).catch(() => {});
+    loadSnapshot()
+      .then(() => refreshBoards())
+      .then(() => {
+        if (hasForecast() || state.weather?.live) {
+          state.heldScore = false;
+          state.bootFailed = false;
+          recompute();
+        }
+      })
+      .catch(() => {});
   }, 10 * 60000);
 }
 
