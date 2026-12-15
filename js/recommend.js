@@ -10,7 +10,6 @@ export const SAFE_MILES = 20;
 export const MILES_PER_ORDER = 1.7;
 export const CHARGE_BREAK_MIN = 45;
 const MIN_TAKE_HOURS = 10 / 60;
-const CHARGE_MS = CHARGE_BREAK_MIN * 60000;
 const MILE_FIELDS = ["miles", "mileage", "distanceMi", "distanceMiles"];
 const MIN_MEASURED = 5;
 
@@ -30,6 +29,12 @@ export function parseDashHours(raw) {
   if (n <= 0) return { error: "Enter more than zero hours." };
   if (n < 0.5) return { error: "Ask for at least 30 minutes." };
   return { hours: Math.round(n * 100) / 100 };
+}
+
+function hourWord(hours) {
+  const q = Math.round(Number(hours) * 10) / 10;
+  if (Math.abs(q - Math.round(q)) < 0.05) return `${Math.round(q)}-hour`;
+  return `${q}-hour`;
 }
 
 export function formatHours(hours) {
@@ -118,13 +123,8 @@ export function safeMilesFor(rangeFactor) {
   return Math.round(Math.min(miles, PACK_MILES - 1) * 10) / 10;
 }
 
-function nextHalfHour(ms) {
-  const base = Math.floor(ms / 60000) * 60000;
-  const minute = new Date(base).getUTCMinutes();
-  if (minute === 0 || minute === 30) return base + 30 * 60000;
-  const step = minute < 30 ? 30 - minute : 60 - minute;
-  return base + step * 60000;
-}
+/** Same cutoff as the Now strip's "Sit this one out." */
+const SIT_OUT_SCORE = 35;
 
 function safetyReasonFor(scored) {
   const level = scored.safety?.level;
@@ -133,322 +133,177 @@ function safetyReasonFor(scored) {
   return "";
 }
 
+/**
+ * One slot per Next-hours bar: now, then now + 1 hour, and so on, through 11:59 PM.
+ * Scoring at :00 and :30 was picking the 9:00–9:50 CVS bump and labeling it "now"
+ * while the chart, sampled at 8:55 and 9:55, still showed the mid-30s.
+ */
 export function buildSlots(now, end, ctx) {
   const slots = [];
-  let t = now.getTime();
   const endMs = end.getTime();
-  while (t < endMs - 1000) {
-    const boundary = nextHalfHour(t);
-    const slotEnd = Math.min(endMs, boundary);
-    const dur = slotEnd - t;
-    if (dur >= MIN_TAKE_HOURS * 3600000) {
-      const start = new Date(t);
-      const scored = scoreAt(start, { ...(ctx || {}), now });
-      const level = scored.safety?.level || "unknown";
-      slots.push({
-        start,
-        end: new Date(slotEnd),
-        startMs: t,
-        endMs: slotEnd,
-        hours: dur / 3600000,
-        score: scored.score,
-        rideable: level === "good" || level === "caution" || level === "unknown",
-        safetyLevel: level,
-        safetyReason: safetyReasonFor(scored),
-        rangeFactor: scored.ride?.rangeFactor ?? null,
-        unconfirmed: Boolean(scored.unconfirmed),
-        weatherMissing: Boolean(scored.weatherMissing),
-        why: scored.why || "",
-        verdict: scored.verdict || "",
-        comparison: scored.comparison || "",
-      });
-    }
-    t = slotEnd;
+  const origin = now.getTime();
+  for (let i = 0; origin + i * 3600000 < endMs - 1000; i++) {
+    const startMs = origin + i * 3600000;
+    const endSlot = Math.min(endMs, startMs + 3600000);
+    const dur = endSlot - startMs;
+    if (dur < MIN_TAKE_HOURS * 3600000) break;
+    const start = new Date(startMs);
+    const scored = scoreAt(start, { ...(ctx || {}), now });
+    const level = scored.safety?.level || "unknown";
+    const rideable = level === "good" || level === "caution" || level === "unknown";
+    slots.push({
+      start,
+      end: new Date(endSlot),
+      startMs,
+      endMs: endSlot,
+      hours: dur / 3600000,
+      score: scored.score,
+      rideable,
+      safetyLevel: level,
+      safetyReason: safetyReasonFor(scored),
+      rangeFactor: scored.ride?.rangeFactor ?? null,
+      unconfirmed: Boolean(scored.unconfirmed),
+      weatherMissing: Boolean(scored.weatherMissing),
+      why: scored.why || "",
+      verdict: scored.verdict || "",
+      comparison: scored.comparison || "",
+    });
   }
   return slots;
 }
 
-function subtractInterval(parts, block) {
-  const [b0, b1] = block;
-  const next = [];
-  for (const [a0, a1] of parts) {
-    if (b1 <= a0 || b0 >= a1) {
-      next.push([a0, a1]);
-      continue;
-    }
-    if (b0 > a0) next.push([a0, Math.min(a1, b0)]);
-    if (b1 < a1) next.push([Math.max(a0, b1), a1]);
-  }
-  return next;
+function canRide(slot) {
+  if (!slot || slot.rideable === false) return false;
+  return slot.safetyLevel !== "stop" && slot.safetyLevel !== "poor";
 }
 
-function freeFragments(pool, blocks) {
-  const out = [];
-  for (const slot of pool) {
-    let parts = [[slot.startMs, slot.endMs]];
-    for (const block of blocks) {
-      if (!block || !(block[1] > block[0])) continue;
-      parts = subtractInterval(parts, block);
-    }
-    for (const [a, b] of parts) {
-      const hours = (b - a) / 3600000;
-      if (hours < MIN_TAKE_HOURS) continue;
-      out.push({ ...slot, startMs: a, endMs: b, take: hours, hours });
-    }
-  }
-  return out;
+function sitOut(slot) {
+  return Boolean(slot) && (slot.score < SIT_OUT_SCORE || !canRide(slot));
 }
 
-export function clipPiece(frag, { budget, pace, roomMiles = null, minStart = null, maxEnd = null, anchor = "start" }) {
-  let startMs = frag.startMs;
-  let endMs = frag.endMs;
-  if (minStart != null) startMs = Math.max(startMs, minStart);
-  if (maxEnd != null) endMs = Math.min(endMs, maxEnd);
-  const avail = (endMs - startMs) / 3600000;
-  if (!(avail > 0) || !(budget > 0)) return null;
-  let take = Math.min(avail, budget);
-  const mph = milesPerHour(frag.score, pace);
-  if (roomMiles != null) {
-    if (!(mph > 0) || !(roomMiles > 0)) return null;
-    take = Math.min(take, roomMiles / mph);
-  }
-  if (take < MIN_TAKE_HOURS - 1e-6) return null;
-  if (anchor === "end") startMs = endMs - take * 3600000;
-  else endMs = startMs + take * 3600000;
-  return { ...frag, startMs, endMs, take, hours: take, miles: take * mph };
+/** Demand band, unless this ride is rough or unsafe. Then the ride call wins. */
+export function dashVerdict(score, pieces) {
+  const rough = (pieces || []).find((piece) => piece.safetyLevel === "poor" || piece.safetyLevel === "stop");
+  if (rough) return rough.safetyReason || (rough.safetyLevel === "stop" ? "Don't ride" : "Rough ride");
+  return verdictFor(bandFor(Math.round(score)));
 }
 
-function pickWish(pool, blocks, budget, pace) {
-  const frags = freeFragments(pool, blocks);
-  if (!frags.length || budget < MIN_TAKE_HOURS) return [];
-  const peak = frags.reduce((best, frag) => {
-    if (frag.score > best.score) return frag;
-    if (frag.score === best.score && frag.startMs < best.startMs) return frag;
-    return best;
-  });
-  const ranked = frags.slice().sort((a, b) =>
-    b.score - a.score ||
-    Math.abs(a.startMs - peak.startMs) - Math.abs(b.startMs - peak.startMs) ||
-    a.startMs - b.startMs
-  );
-  const chosen = [];
-  const used = [];
-  let left = budget;
-  for (const frag of ranked) {
-    if (left < MIN_TAKE_HOURS) break;
-    let parts = [[frag.startMs, frag.endMs]];
-    for (const block of used) parts = subtractInterval(parts, block);
-    for (const [a, b] of parts) {
-      if (left < MIN_TAKE_HOURS) break;
-      const piece = clipPiece({ ...frag, startMs: a, endMs: b }, { budget: left, pace, anchor: "start" });
-      if (!piece) continue;
-      chosen.push(piece);
-      used.push([piece.startMs, piece.endMs]);
-      left -= piece.take;
-    }
-  }
-  return chosen;
-}
-
-function makeStretch(pieces, chargeAfter, packMiles, limit) {
-  const ordered = pieces.slice().sort((a, b) => a.startMs - b.startMs);
-  const hours = ordered.reduce((sum, p) => sum + p.take, 0);
-  const score = hours ? ordered.reduce((sum, p) => sum + p.score * p.take, 0) / hours : 0;
-  const miles = ordered.reduce((sum, p) => sum + p.miles, 0);
-  const factors = ordered.map((p) => p.rangeFactor).filter((n) => Number.isFinite(n));
-  const segments = [];
-  for (const piece of ordered) {
-    const last = segments[segments.length - 1];
-    if (last && piece.startMs - last.endMs <= 60000) {
-      last.endMs = piece.endMs;
-      last.hours += piece.take;
-    } else {
-      segments.push({ startMs: piece.startMs, endMs: piece.endMs, hours: piece.take });
-    }
-  }
-  return {
-    pieces: ordered,
-    segments,
-    startMs: ordered[0].startMs,
-    endMs: ordered[ordered.length - 1].endMs,
-    hours,
-    score,
-    miles,
-    packMiles,
-    safeMiles: limit,
-    chargeAfter,
-    rangeAdjusted: factors.length > 0 && Math.min(...factors) < 0.9,
-  };
-}
-
-function simulate(pieces, pace) {
-  const sorted = pieces.slice().sort((a, b) => a.startMs - b.startMs);
-  const stretches = [];
-  const chargeBlocks = [];
-  let cur = [];
-  let pack = 0;
-  let limit = SAFE_MILES;
-  let holdUntil = 0;
-
-  function close(chargeAfter) {
-    if (!cur.length) return null;
-    const stretch = makeStretch(cur, chargeAfter, pack, limit);
-    stretches.push(stretch);
-    cur = [];
-    if (chargeAfter) {
-      holdUntil = stretch.endMs + CHARGE_MS;
-      chargeBlocks.push([stretch.endMs, holdUntil]);
-      pack = 0;
-    }
-    return stretch;
-  }
-
-  function forceCharge(prev) {
-    if (!prev || prev.chargeAfter) return;
-    prev.chargeAfter = true;
-    holdUntil = prev.endMs + CHARGE_MS;
-    chargeBlocks.push([prev.endMs, holdUntil]);
-    pack = 0;
-  }
-
-  for (const raw of sorted) {
-    let piece = raw;
-    if (holdUntil && piece.endMs <= holdUntil + 1000) continue;
-    if (holdUntil && piece.startMs < holdUntil) {
-      piece = clipPiece(piece, { budget: piece.take, pace, minStart: holdUntil, anchor: "start" });
-      if (!piece) continue;
-    }
-    const slotSafe = safeMilesFor(piece.rangeFactor);
-    const mph = milesPerHour(piece.score, pace);
-
-    if (!cur.length) {
-      let room = slotSafe - pack;
-      let fit = room > 0.05 ? clipPiece(piece, { budget: piece.take, pace, roomMiles: room }) : null;
-      if (!fit && pack > 0.05 && stretches.length) {
-        forceCharge(stretches[stretches.length - 1]);
-        fit = clipPiece(piece, { budget: piece.take, pace, roomMiles: slotSafe, minStart: holdUntil });
-      }
-      if (!fit) continue;
-      cur = [fit];
-      pack += fit.miles;
-      limit = slotSafe;
-      continue;
-    }
-
-    const prevEnd = cur[cur.length - 1].endMs;
-    const gapMin = (piece.startMs - prevEnd) / 60000;
-    const nextLimit = Math.min(limit, slotSafe);
-    const add = piece.take * mph;
-    const over = pack + add > nextLimit + 0.05;
-
-    if (!over && gapMin < CHARGE_BREAK_MIN) {
-      const fit = clipPiece(piece, { budget: piece.take, pace, roomMiles: Math.max(0, nextLimit - pack) });
-      if (!fit) continue;
-      cur.push(fit);
-      pack += fit.miles;
-      limit = nextLimit;
-      continue;
-    }
-
-    if (!over && gapMin >= CHARGE_BREAK_MIN) {
-      close(false);
-      const room = slotSafe - pack;
-      const fit = room > 0.05 ? clipPiece(piece, { budget: piece.take, pace, roomMiles: room }) : null;
-      if (!fit) continue;
-      cur = [fit];
-      pack += fit.miles;
-      limit = slotSafe;
-      continue;
-    }
-
-    if (gapMin >= CHARGE_BREAK_MIN - 0.01) {
-      close(true);
-      const fit = clipPiece(piece, { budget: piece.take, pace, roomMiles: slotSafe, minStart: holdUntil });
-      if (!fit) continue;
-      cur = [fit];
-      pack = fit.miles;
-      limit = slotSafe;
-      continue;
-    }
-
-    const room = nextLimit - pack;
-    const partial = clipPiece(piece, { budget: piece.take, pace, roomMiles: room, anchor: "start" });
-    if (partial) {
-      cur.push(partial);
-      pack += partial.miles;
-      limit = nextLimit;
-      const fullEnd = piece.endMs;
-      close(true);
-      const tail = clipPiece(
-        { ...piece, startMs: partial.endMs, endMs: fullEnd },
-        { budget: (fullEnd - partial.endMs) / 3600000, pace, roomMiles: slotSafe, minStart: holdUntil }
-      );
-      if (tail) {
-        cur = [tail];
-        pack = tail.miles;
-        limit = slotSafe;
-      }
-      continue;
-    }
-
-    close(true);
-    const delayed = clipPiece(piece, { budget: piece.take, pace, roomMiles: slotSafe, minStart: holdUntil });
-    if (!delayed) continue;
-    cur = [delayed];
-    pack = delayed.miles;
-    limit = slotSafe;
-  }
-  close(false);
-  const kept = stretches.flatMap((stretch) => stretch.pieces);
-  const hours = kept.reduce((sum, p) => sum + p.take, 0);
-  return { stretches, pieces: kept, chargeBlocks, hours };
-}
-
-function planValue(pieces) {
-  return (pieces || []).reduce((sum, p) => sum + p.score * p.take, 0);
-}
-
-function allocate(pool, hoursWanted, pace) {
-  let best = { stretches: [], pieces: [], chargeBlocks: [], hours: 0 };
-  for (let guard = 0; guard < 5; guard++) {
-    const need = hoursWanted - best.hours;
-    if (need < MIN_TAKE_HOURS) break;
-    const blocks = [
-      ...best.pieces.map((p) => [p.startMs, p.endMs]),
-      ...best.chargeBlocks,
-    ];
-    const more = pickWish(pool, blocks, need, pace);
-    if (!more.length) break;
-    const sim = simulate(best.pieces.concat(more), pace);
-    if (sim.hours + 0.05 < best.hours) break;
-    if (planValue(sim.pieces) + 0.5 < planValue(best.pieces)) break;
-    if (sim.hours <= best.hours + 0.02 && guard > 0) break;
-    best = sim;
-    if (sim.hours >= hoursWanted - 0.08) break;
-  }
-  return best;
-}
 
 function normalizeSlot(slot) {
   const startMs = slot.startMs ?? (slot.start instanceof Date ? slot.start.getTime() : Date.parse(slot.start));
   const endMs = slot.endMs ?? (slot.end instanceof Date ? slot.end.getTime() : Date.parse(slot.end));
   const hours = slot.hours ?? (endMs - startMs) / 3600000;
-  return { ...slot, startMs, endMs, hours, take: hours };
+  return { ...slot, startMs, endMs, hours };
 }
 
-function findBlocked(slots, stretches) {
-  const stopped = slots.filter((s) => !s.rideable).sort((a, b) => a.startMs - b.startMs);
+function takePiece(slot, take, pace) {
+  const startMs = slot.startMs;
+  const endMs = startMs + take * 3600000;
+  return {
+    ...slot,
+    take,
+    hours: take,
+    startMs,
+    endMs,
+    miles: take * milesPerHour(slot.score, pace),
+  };
+}
+
+/** Every contiguous block that can cover the full hours asked, without a rough or stopped hour inside it. */
+function windowsOf(slots, hoursWanted, pace) {
+  const found = [];
+  for (let i = 0; i < slots.length; i++) {
+    const pieces = [];
+    let acc = 0;
+    let prevEnd = null;
+    for (let j = i; j < slots.length && acc < hoursWanted - 0.02; j++) {
+      const slot = slots[j];
+      if (prevEnd != null && slot.startMs - prevEnd > 60000) break;
+      if (!canRide(slot)) break;
+      const take = Math.min(slot.hours, hoursWanted - acc);
+      if (take < MIN_TAKE_HOURS - 1e-6) break;
+      pieces.push(takePiece(slot, take, pace));
+      acc += take;
+      prevEnd = slot.endMs;
+    }
+    if (acc < hoursWanted - 0.02) continue;
+    const hours = pieces.reduce((sum, piece) => sum + piece.take, 0);
+    const score = pieces.reduce((sum, piece) => sum + piece.score * piece.take, 0) / hours;
+    found.push({
+      pieces,
+      startMs: pieces[0].startMs,
+      endMs: pieces[pieces.length - 1].endMs,
+      hours,
+      score,
+    });
+  }
+  return found;
+}
+
+function chargeInside(pieces) {
+  let miles = 0;
+  let limit = SAFE_MILES;
+  for (const piece of pieces) {
+    const slotSafe = safeMilesFor(piece.rangeFactor);
+    limit = Math.min(limit, slotSafe);
+    const mph = piece.take > 0 ? piece.miles / piece.take : 0;
+    const add = piece.miles;
+    if (miles + add > limit + 0.05) {
+      const room = Math.max(0, limit - miles);
+      const hoursIn = mph > 0 ? Math.min(piece.take, room / mph) : 0;
+      return {
+        atMs: piece.startMs + hoursIn * 3600000,
+        miles: Math.min(limit, miles + room),
+        safeMiles: limit,
+      };
+    }
+    miles += add;
+  }
+  return null;
+}
+
+function windowView(pieces, pace) {
+  const hours = pieces.reduce((sum, piece) => sum + piece.take, 0);
+  const score = hours ? pieces.reduce((sum, piece) => sum + piece.score * piece.take, 0) / hours : 0;
+  const miles = pieces.reduce((sum, piece) => sum + piece.miles, 0);
+  const factors = pieces.map((piece) => piece.rangeFactor).filter((n) => Number.isFinite(n));
+  const limit = factors.length ? Math.min(...factors.map((factor) => safeMilesFor(factor))) : SAFE_MILES;
+  return {
+    pieces,
+    startMs: pieces[0].startMs,
+    endMs: pieces[pieces.length - 1].endMs,
+    hours,
+    score,
+    miles,
+    safeMiles: limit,
+    rangeAdjusted: factors.length > 0 && Math.min(...factors) < 0.9,
+    charge: chargeInside(pieces),
+    pace,
+  };
+}
+
+function chooseWindow(slots, hoursWanted, pace) {
+  const all = windowsOf(slots, hoursWanted, pace);
+  if (!all.length) return null;
+  const later = slots[0] && sitOut(slots[0]) ? all.filter((win) => win.startMs > slots[0].startMs + 60000) : all;
+  const pool = later.length ? later : all;
+  pool.sort((a, b) => b.score - a.score || a.startMs - b.startMs);
+  return windowView(pool[0].pieces, pace);
+}
+
+function findBlocked(slots) {
+  const stopped = slots.filter((slot) => !canRide(slot));
   const groups = [];
   let cur = [];
   const flush = () => {
     if (!cur.length) return;
-    const hours = cur.reduce((sum, s) => sum + s.hours, 0);
-    const score = hours ? cur.reduce((sum, s) => sum + s.score * s.hours, 0) / hours : 0;
+    const hours = cur.reduce((sum, slot) => sum + slot.hours, 0);
+    const score = hours ? cur.reduce((sum, slot) => sum + slot.score * slot.hours, 0) / hours : 0;
     groups.push({
       startMs: cur[0].startMs,
       endMs: cur[cur.length - 1].endMs,
       score,
-      reason: cur.find((s) => s.safetyReason)?.safetyReason || "The ride isn't safe.",
+      reason: cur.find((slot) => slot.safetyReason)?.safetyReason || "The ride isn't safe.",
     });
     cur = [];
   };
@@ -460,9 +315,7 @@ function findBlocked(slots, stretches) {
   if (!groups.length) return null;
   groups.sort((a, b) => b.score - a.score);
   const best = groups[0];
-  const planBest = stretches.reduce((m, s) => Math.max(m, s.score), 0);
   if (best.score < 50) return null;
-  if (stretches.length && best.score < planBest - 8) return null;
   return best;
 }
 
@@ -474,7 +327,8 @@ function splitClock(text) {
 
 function spanPhrase(startMs, endMs, nowMs) {
   const endText = formatTime(new Date(endMs));
-  if (nowMs != null && startMs - nowMs < 8 * 60000 && startMs >= nowMs - 60000) return `now–${endText}`;
+  const startsNow = nowMs != null && startMs - nowMs < 60000 && startMs >= nowMs - 60000;
+  if (startsNow) return `now–${endText}`;
   const startText = formatTime(new Date(startMs));
   const a = splitClock(startText);
   const b = splitClock(endText);
@@ -488,47 +342,42 @@ function milesLabel(n) {
   return String(r);
 }
 
-function stretchLine(stretch, nowMs) {
-  const phrases = stretch.segments.map((seg) => spanPhrase(seg.startMs, seg.endMs, nowMs));
-  const when = phrases.length === 1 ? phrases[0] : `${phrases.slice(0, -1).join(", ")} and ${phrases[phrases.length - 1]}`;
-  const top = stretch.pieces.reduce((best, piece) => (piece.score > best.score ? piece : best), stretch.pieces[0]);
+function describeWindow(win, slots, asked, pace, now) {
+  const nowMs = now instanceof Date ? now.getTime() : null;
+  const lines = [];
+  const notes = [];
+  const startsNow = nowMs != null && win.startMs - nowMs < 60000;
+  const forcedNow = startsNow && sitOut(win.pieces[0]);
+  const when = spanPhrase(win.startMs, win.endMs, forcedNow ? null : nowMs);
+  const top = win.pieces.reduce((best, piece) => (piece.score > best.score ? piece : best), win.pieces[0]);
   let reason = top.comparison || top.why || "";
-  if (stretch.pieces.every((p) => p.weatherMissing)) {
+  if (win.pieces.every((piece) => piece.weatherMissing)) {
     reason = "No hourly weather, so this is the usual pattern and the calendar.";
   }
-  const caution = stretch.pieces.find((p) => p.safetyLevel === "caution" && p.safetyReason);
+  const caution = win.pieces.find((piece) => piece.safetyLevel === "caution" && piece.safetyReason);
   if (caution && !reason.includes(caution.safetyReason)) {
     const trimmed = reason.trim();
     const glue = !trimmed || /[.!?]$/.test(trimmed) ? " " : ". ";
     reason = trimmed ? `${trimmed}${glue}${caution.safetyReason}` : caution.safetyReason;
   }
-  return {
+  if (forcedNow) {
+    reason = `The Now screen says sit this one out, about ${Math.round(win.pieces[0].score)}. This is still the only ${hourWord(asked)} block left today. ${reason}`.trim();
+  }
+  const verdict = dashVerdict(win.score, win.pieces);
+  lines.push({
     kind: "go",
-    text: `Go out ${when}`,
-    detail: `About ${Math.round(stretch.score)} · ${verdictFor(bandFor(stretch.score))}`,
+    text: forcedNow ? `Best block left is ${when}` : `Go out ${when}`,
+    detail: `About ${Math.round(win.score)} · ${verdict}`,
     reason,
-  };
-}
-
-function chargeLine(stretch, next) {
-  const when = formatTime(new Date(stretch.endMs));
-  const back = next ? ` Back out at ${formatTime(new Date(next.startMs))}.` : "";
-  return {
-    kind: "charge",
-    text: `Home at ${when} to charge`,
-    reason: `About ${milesLabel(stretch.packMiles)} miles. Safe range is ${milesLabel(stretch.safeMiles)} of the 25-mile pack.${back}`,
-  };
-}
-
-function describe(sim, slots, asked, pace, now) {
-  const stretches = sim.stretches;
-  const nowMs = now instanceof Date ? now.getTime() : null;
-  const lines = [];
-  stretches.forEach((stretch, i) => {
-    lines.push(stretchLine(stretch, nowMs));
-    if (stretch.chargeAfter) lines.push(chargeLine(stretch, stretches[i + 1] && stretches[i + 1].startMs >= stretch.endMs ? stretches[i + 1] : null));
   });
-  const blocked = findBlocked(slots, stretches);
+  if (win.charge) {
+    lines.push({
+      kind: "charge",
+      text: `Around ${formatTime(new Date(win.charge.atMs))}, go home and charge, then finish this same window`,
+      reason: `About ${milesLabel(win.charge.miles)} miles by then. Safe range is ${milesLabel(win.charge.safeMiles)} of the 25-mile pack. The pause stays inside this dash.`,
+    });
+  }
+  const blocked = findBlocked(slots);
   if (blocked) {
     lines.push({
       kind: "skip",
@@ -536,83 +385,86 @@ function describe(sim, slots, asked, pace, now) {
       reason: `About ${Math.round(blocked.score)}. ${blocked.reason}`,
     });
   }
-  const plannedHours = stretches.reduce((sum, s) => sum + s.hours, 0);
-  const notes = [];
-  if (!stretches.length) {
-    const why = blocked?.reason ? blocked.reason : "Nothing left today is safe to ride.";
-    lines.unshift({ kind: "empty", text: why });
+  if (slots[0] && sitOut(slots[0]) && !startsNow) {
+    notes.push(`Not now. The Now screen says sit this one out, about ${Math.round(slots[0].score)}.`);
   }
-  if (asked - plannedHours > 0.2) {
-    notes.push(`This is ${formatHours(plannedHours)} of the ${formatHours(asked)} you asked for. The rest doesn't fit before 11:59 PM once unsafe hours and charge stops are in.`);
-  }
-  if (!stretches.some((s) => s.chargeAfter) && stretches.length) {
-    const last = stretches[stretches.length - 1];
-    const safe = Math.min(...stretches.map((s) => s.safeMiles));
-    notes.push(`No charge stop. About ${milesLabel(last.packMiles)} miles, inside the ${milesLabel(safe)}-mile safe range.`);
+  if (!win.charge) {
+    notes.push(`No charge stop. About ${milesLabel(win.miles)} miles, inside the ${milesLabel(win.safeMiles)}-mile safe range.`);
   }
   notes.push(pace.note);
-  const cold = stretches.filter((s) => s.rangeAdjusted);
-  if (cold.length) {
-    const tight = Math.min(...cold.map((s) => s.safeMiles));
-    notes.push(`Cold or wind cuts the safe range to about ${milesLabel(tight)} miles on this plan.`);
-  } else {
-    notes.push("Safe range is 20 miles of the 25-mile pack, leaving about 5 miles to get home.");
-  }
-  if (stretches.some((s) => s.chargeAfter)) {
-    notes.push("A charge stop is 45 minutes in this plan. Walnut doesn't know how fast the pack fills.");
-  }
-  const pieceHours = sim.pieces.reduce((sum, p) => sum + p.take, 0);
-  const thinHours = sim.pieces.filter((p) => p.unconfirmed).reduce((sum, p) => sum + p.take, 0);
-  const missingHours = sim.pieces.filter((p) => p.weatherMissing).reduce((sum, p) => sum + p.take, 0);
-  const thin = pieceHours > 0 && thinHours / pieceHours >= 0.5;
+  if (win.rangeAdjusted) notes.push(`Cold or wind cuts the safe range to about ${milesLabel(win.safeMiles)} miles on this plan.`);
+  else notes.push("Safe range is 20 miles of the 25-mile pack, leaving about 5 miles to get home.");
+  if (win.charge) notes.push("A charge pause inside the window is 45 minutes. Walnut doesn't know how fast the pack fills.");
+  const thinHours = win.pieces.filter((piece) => piece.unconfirmed).reduce((sum, piece) => sum + piece.take, 0);
+  const missingHours = win.pieces.filter((piece) => piece.weatherMissing).reduce((sum, piece) => sum + piece.take, 0);
+  const thin = win.hours > 0 && thinHours / win.hours >= 0.5;
   if (thin) {
     notes.push("Thin read. You haven't rated most of these hours on this phone, so this follows the usual pattern, today's weather, and the calendar.");
   }
-  if (pieceHours > 0 && missingHours / pieceHours >= 0.5) {
+  if (win.hours > 0 && missingHours / win.hours >= 0.5) {
     notes.push("Hourly weather isn't in for most of this, so it's the usual time of day plus the calendar.");
   }
-  const summary = !stretches.length
-    ? "No safe stretch left today."
-    : asked - plannedHours > 0.2
-      ? `${formatHours(plannedHours)} of the ${formatHours(asked)} you asked for, before 11:59 PM.`
-      : `${formatHours(plannedHours)} across the best stretches before 11:59 PM.`;
   return {
-    stretches: stretches.map(publicStretch),
+    stretches: [publicStretch(win)],
     lines,
     notes,
-    summary,
-    plannedHours,
+    summary: `One ${hourWord(win.hours)} window, the best block before 11:59 PM.`,
+    plannedHours: win.hours,
     thin,
+    charge: win.charge
+      ? { at: new Date(win.charge.atMs).toISOString(), miles: Math.round(win.charge.miles * 10) / 10, safeMiles: win.charge.safeMiles }
+      : null,
     blocked: blocked
       ? { start: new Date(blocked.startMs).toISOString(), end: new Date(blocked.endMs).toISOString(), score: Math.round(blocked.score), reason: blocked.reason }
       : null,
   };
 }
 
-function publicStretch(stretch) {
+function publicStretch(win) {
   return {
-    start: new Date(stretch.startMs).toISOString(),
-    end: new Date(stretch.endMs).toISOString(),
-    hours: stretch.hours,
-    score: Math.round(stretch.score),
-    miles: Math.round(stretch.miles * 10) / 10,
-    packMiles: Math.round(stretch.packMiles * 10) / 10,
-    safeMiles: stretch.safeMiles,
-    chargeAfter: Boolean(stretch.chargeAfter),
-    segments: stretch.segments.map((seg) => ({
-      start: new Date(seg.startMs).toISOString(),
-      end: new Date(seg.endMs).toISOString(),
-      hours: seg.hours,
-    })),
+    start: new Date(win.startMs).toISOString(),
+    end: new Date(win.endMs).toISOString(),
+    hours: win.hours,
+    score: Math.round(win.score),
+    miles: Math.round(win.miles * 10) / 10,
+    packMiles: Math.round((win.charge ? win.charge.miles : win.miles) * 10) / 10,
+    safeMiles: win.safeMiles,
+    chargeAfter: Boolean(win.charge),
+    segments: [
+      {
+        start: new Date(win.startMs).toISOString(),
+        end: new Date(win.endMs).toISOString(),
+        hours: win.hours,
+      },
+    ],
   };
 }
 
 export function planFromSlots(slots, hoursWanted, pace, now = null) {
-  const normalized = (slots || []).map(normalizeSlot).filter((s) => s.endMs > s.startMs && s.hours >= MIN_TAKE_HOURS - 1e-6);
-  const pool = normalized.filter((s) => s.rideable !== false);
+  const normalized = (slots || []).map(normalizeSlot).filter((slot) => slot.endMs > slot.startMs && slot.hours > 0);
   const usedPace = pace || milesPaceFromShifts([]);
-  const sim = allocate(pool, hoursWanted, usedPace);
-  return { asked: hoursWanted, pace: usedPace, ...describe(sim, normalized, hoursWanted, usedPace, now) };
+  const win = chooseWindow(normalized, hoursWanted, usedPace);
+  if (!win) {
+    const blocked = findBlocked(normalized);
+    const why = blocked?.reason
+      ? `There isn't one ${hourWord(hoursWanted)} block left today that stays rideable. ${blocked.reason}`
+      : `There isn't one ${hourWord(hoursWanted)} block left today before 11:59 PM.`;
+    return {
+      asked: hoursWanted,
+      pace: usedPace,
+      stretches: [],
+      lines: [{ kind: "empty", text: why }],
+      notes: [usedPace.note],
+      summary: why,
+      plannedHours: 0,
+      thin: false,
+      charge: null,
+      blocked: blocked
+        ? { start: new Date(blocked.startMs).toISOString(), end: new Date(blocked.endMs).toISOString(), score: Math.round(blocked.score), reason: blocked.reason }
+        : null,
+    };
+  }
+  return { asked: hoursWanted, pace: usedPace, ...describeWindow(win, normalized, hoursWanted, usedPace, now) };
 }
 
 export function recommendDash({ now, hours, ctx, shifts } = {}) {
@@ -621,15 +473,12 @@ export function recommendDash({ now, hours, ctx, shifts } = {}) {
   const base = { remainingHours, end: end.toISOString(), stretches: [], lines: [], notes: [], plannedHours: 0 };
   const parsed = parseDashHours(hours);
   if (parsed.error) return { ok: false, ...base, error: parsed.error };
-  if (remainingHours < MIN_TAKE_HOURS) {
-    return { ok: false, ...base, error: "Today's dash window ends at 11:59 PM, and there isn't time left for a dash." };
-  }
-  if (parsed.hours > remainingHours + 1 / 120) {
-    return {
-      ok: false,
-      ...base,
-      error: `Only ${formatRemaining(remainingHours)} left before 11:59 PM. Ask for that or less.`,
-    };
+  if (remainingHours < parsed.hours - 1 / 120) {
+    const why =
+      remainingHours < MIN_TAKE_HOURS
+        ? "Today's dash window ends at 11:59 PM, and there isn't time left for a dash."
+        : `Only ${formatRemaining(remainingHours)} left before 11:59 PM. That's not enough for one ${hourWord(parsed.hours)} window.`;
+    return { ok: false, ...base, error: why };
   }
   const pace = milesPaceFromShifts(shifts);
   const slots = buildSlots(now, end, ctx || {});

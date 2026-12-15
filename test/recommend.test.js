@@ -3,10 +3,12 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { academic } from "../js/academic.js";
 import { EMPTY_LEARNING } from "../js/learn.js";
+import { buildOutlook } from "../js/outlook.js";
 import {
   CHARGE_BREAK_MIN,
   PACK_MILES,
   SAFE_MILES,
+  dashVerdict,
   endOfDashDay,
   milesPaceFromShifts,
   planFromSlots,
@@ -141,36 +143,36 @@ test("the hours budget is spent on the highest scores and not past the ask", () 
   assert.ok(stretchMiles(plan).every((m) => m <= 20.2));
 });
 
-test("a long ask splits before the safe miles are used up", () => {
+test("a long window stays one block and names the charge inside it", () => {
   const start = at(2026, 12, 18, 12, 0);
   const slots = halfHours(start, 20, 80);
   const pace = { measured: true, mph: 8, n: 6, note: "About 8 miles an hour, from dashes that logged miles." };
   const plan = planFromSlots(slots, 4, pace);
-  assert.ok(plan.plannedHours <= 4.05, `planned ${plan.plannedHours}`);
-  assert.ok(plan.plannedHours >= 3.4, `planned ${plan.plannedHours}`);
-  assert.ok(plan.lines.some((line) => line.kind === "charge"));
-  for (const stretch of plan.stretches) {
-    assert.ok(stretch.miles <= stretch.safeMiles + 0.15, `${stretch.miles} vs ${stretch.safeMiles}`);
-    assert.ok(stretch.safeMiles <= SAFE_MILES);
-    assert.ok(stretch.safeMiles < PACK_MILES);
-  }
+  assert.ok(Math.abs(plan.plannedHours - 4) < 0.05, `planned ${plan.plannedHours}`);
+  assert.equal(plan.stretches.length, 1);
+  assert.equal(plan.lines.filter((line) => line.kind === "go").length, 1);
+  assert.doesNotMatch(plan.lines.find((line) => line.kind === "go").text, / and /);
+  const span = Date.parse(plan.stretches[0].end) - Date.parse(plan.stretches[0].start);
+  assert.ok(Math.abs(span / 3600000 - 4) < 0.05);
+  assert.ok(plan.charge.miles <= plan.charge.safeMiles + 0.15);
+  assert.ok(plan.charge.safeMiles < PACK_MILES);
   const charge = plan.lines.find((line) => line.kind === "charge");
-  assert.match(charge.text, /charge/i);
+  assert.match(charge.text, /finish this same window/);
+  assert.doesNotMatch(charge.text, /Back out at/i);
   assert.match(charge.reason, /25-mile pack/);
   assert.match(plan.notes.join(" "), /45 minutes/);
   assert.equal(CHARGE_BREAK_MIN, 45);
 });
 
-test("cold weather shortens the stretch before a charge", () => {
+test("cold weather names a charge inside the one window", () => {
   const start = at(2026, 12, 18, 12, 0);
   const slots = halfHours(start, 16, 80).map((s) => ({ ...s, rangeFactor: 0.5 }));
   const plan = planFromSlots(slots, 3, { measured: true, mph: 10, n: 6, note: "measured" });
   assert.equal(safeMilesFor(0.5), 10);
-  assert.ok(plan.lines.some((line) => line.kind === "charge"));
-  for (const stretch of plan.stretches) {
-    assert.ok(stretch.miles <= 10.2, `miles ${stretch.miles}`);
-    assert.ok(stretch.safeMiles <= 10.1);
-  }
+  assert.equal(plan.stretches.length, 1);
+  assert.equal(plan.lines.filter((line) => line.kind === "go").length, 1);
+  assert.ok(plan.charge.miles <= 10.2, `charge miles ${plan.charge.miles}`);
+  assert.ok(plan.charge.safeMiles <= 10.1);
   assert.match(plan.notes.join(" "), /cuts the safe range/i);
 });
 
@@ -305,6 +307,55 @@ test("a wind caution on the recommended hours names the reason", () => {
   assert.equal(plan.ok, true, plan.error);
   const text = plan.lines.map((line) => line.reason || "").join(" ");
   assert.match(text, /Wind around 22/);
+});
+
+test("three hours is one continuous window, not separate short dashes", () => {
+  const start = at(2026, 12, 18, 14, 0);
+  const slots = [
+    ...halfHours(start, 6, 34),
+    ...halfHours(new Date(start.getTime() + 3 * 3600000), 8, 70),
+    ...halfHours(new Date(start.getTime() + 7 * 3600000), 4, 40),
+  ];
+  const plan = planFromSlots(slots, 3, { measured: true, mph: 4, n: 6, note: "measured" });
+  assert.equal(plan.lines.filter((line) => line.kind === "go").length, 1);
+  assert.ok(Math.abs(plan.plannedHours - 3) < 0.05);
+  assert.equal(plan.stretches.length, 1);
+  assert.ok(plan.stretches[0].score >= 70);
+  const open = zonedParts(new Date(plan.stretches[0].start)).hour;
+  assert.ok(open >= 17, `opened at ${open}`);
+  assert.match(plan.summary, /One 3-hour window/);
+});
+
+test("a rough ride is not labeled Good", () => {
+  const verdict = dashVerdict(74, [{ safetyLevel: "poor", safetyReason: "Heavy rain · the ride is rough" }]);
+  assert.match(verdict, /rough/i);
+  assert.doesNotMatch(verdict, /^Good$/);
+  assert.equal(dashVerdict(67, [{ safetyLevel: "good" }]), "Good");
+});
+
+test("the window score matches the Now hours, including a Tuesday morning", () => {
+  const now = at(2026, 12, 15, 8, 55);
+  const ctx = ctxAt(now);
+  const outlook = buildOutlook(now, ctx, 16);
+  const plan = recommendDash({ now, hours: 3, ctx, shifts: [] });
+  assert.equal(plan.ok, true, plan.error);
+  assert.equal(plan.lines.filter((line) => line.kind === "go").length, 1);
+  assert.ok(Math.abs(plan.plannedHours - 3) < 0.05, `planned ${plan.plannedHours}`);
+  const start = Date.parse(plan.stretches[0].start);
+  const end = Date.parse(plan.stretches[0].end);
+  const covered = outlook.hours.filter((hour) => {
+    const t = Date.parse(hour.at);
+    return t >= start - 1000 && t < end - 1000;
+  });
+  assert.ok(covered.length >= 3, `covered ${covered.length}`);
+  const avg = covered.reduce((sum, hour) => sum + hour.score, 0) / covered.length;
+  assert.equal(plan.stretches[0].score, Math.round(avg));
+  assert.equal(outlook.hours[0].score, outlook.current.score);
+  if (outlook.current.score < 35) {
+    assert.ok(start > now.getTime() + 30 * 60000, "started during a sit-this-one-out hour");
+    assert.match(plan.notes.join(" "), /sit this one out/i);
+  }
+  assert.notEqual(plan.stretches[0].score, 59);
 });
 
 test("the widget is on the Now screen and the shell cache includes it", () => {

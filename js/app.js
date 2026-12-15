@@ -391,7 +391,7 @@ function renderNow() {
 function dashHtml() {
   const value = state.dashHours ?? "";
   const plan = state.dashPlan;
-  let body = `<p class="tiny">Best stretches left today, through 11:59 PM.</p>`;
+  let body = `<p class="tiny">One window before 11:59 PM, the same hours as the chart.</p>`;
   if (plan && !plan.ok) body = `<p class="err" role="alert">${esc(plan.error)}</p>`;
   else if (plan?.ok) body = dashPlanHtml(plan);
   return `<section class="block dash-rec" aria-label="Dash recommender">
