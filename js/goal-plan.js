@@ -149,6 +149,8 @@ function takeFrom(slots, startIdx, maxHours, pace, batteryPct, scooter, rateKey 
     score,
     usableMiles: usable,
     batteryPct,
+    scooterId: scooter?.id || null,
+    scooterShort: scooter?.shortName || "",
   };
 }
 
@@ -197,6 +199,8 @@ function growToGoal(slots, startIdx, goal, pace, batteryPct, scooter, maxHours, 
     usableMiles: usable,
     batteryPct,
     reached: earned >= goal - 0.05,
+    scooterId: scooter?.id || null,
+    scooterShort: scooter?.shortName || "",
   };
 }
 
@@ -242,7 +246,8 @@ function bestOneTrip(slots, goal, pace, opts, now, maxHours) {
 function bestSplit(slots, goal, pace, opts, now) {
   const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
   const phoneWait = phoneChargeMinutes(opts.phonePct);
-  const leg2Battery = opts.mode === "swap" ? opts.spareBatteryPct : 100;
+  const leg2Scooter = opts.mode === "swap" ? opts.spareScooter : opts.scooter;
+  const leg2StartPct = opts.mode === "swap" ? opts.spareBatteryPct : 100;
   let best = null;
   for (let i = 0; i < slots.length; i++) {
     const startMs = slots[i].startMs;
@@ -263,7 +268,9 @@ function bestSplit(slots, goal, pace, opts, now) {
       const later = slotsAfter(slots, leg1.endMs + turnaround.minutes * 60_000);
       if (!later.length) continue;
       const need = Math.max(0, goal - leg1.earned);
-      const leg2 = growToGoal(later, 0, need, pace, leg2Battery, opts.scooter, PHONE_DASH_HOURS);
+      const laterWait = origin != null ? Math.max(0, (later[0].startMs - origin) / 3600000) : 0;
+      const leg2Pct = departureBatteryPct(leg2StartPct, laterWait, leg2Scooter.fullChargeHours);
+      const leg2 = growToGoal(later, 0, need, pace, leg2Pct, leg2Scooter, PHONE_DASH_HOURS);
       if (!leg2) continue;
       const hours = leg1.hours + leg2.hours;
       const earned = leg1.earned + leg2.earned;
@@ -315,6 +322,9 @@ function publicStretch(win) {
     score: Math.round(win.score),
     earned: Math.round(win.earned * 10) / 10,
     miles: Math.round(win.miles * 10) / 10,
+    scooterId: win.scooterId || null,
+    scooterShort: win.scooterShort || "",
+    safeMiles: win.usableMiles,
   };
 }
 
@@ -354,7 +364,7 @@ function describeGoal(win, slots, goal, opts, now, pace) {
   windows.forEach((leg, i) => {
     lines.push({
       kind: "go",
-      tag: win.split ? `LEG ${i + 1}` : opts.mode === "one" ? "1 TRIP" : "1 LEG",
+      tag: win.split ? `LEG ${i + 1}${leg.scooterShort ? ` · ${leg.scooterShort}` : ""}` : opts.mode === "one" ? "1 TRIP" : "1 LEG",
       when: `${spanPhrase(leg.startMs, leg.endMs)} · ${hourLabel(leg.hours)}`,
       score: Math.round(leg.score),
       band: bandFor(Math.round(leg.score)),
@@ -438,7 +448,7 @@ export function recommendGoal({ now, goal, ctx, shifts, options, start = null, e
     win = betterWindow(win, split);
   }
   if ((!win || !win.reached) && opts.mode === "one") {
-    const split = bestSplit(slots, parsed.dollars, pace, { ...opts, mode: "swap", spareBatteryPct: 100 }, start ? null : now);
+    const split = bestSplit(slots, parsed.dollars, pace, { ...opts, mode: "swap", spareBatteryPct: opts.spareBatteryPct ?? 100 }, start ? null : now);
     if (split?.reached) {
       const plan = describeGoal(split, slots, parsed.dollars, { ...opts, mode: "swap" }, start ? null : now, pace);
       plan.cap = `Switch to 2nd scooter for $${parsed.dollars}`;

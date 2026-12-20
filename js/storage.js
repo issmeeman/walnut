@@ -1,5 +1,5 @@
 import { DEFAULT_PREFS } from "./push-plan.js";
-import { migrateRangeSettings, rangeOverridesFrom } from "./scooters.js";
+import { migrateRangeSettings, rangeOverridesFrom, spareScooterIdFor } from "./scooters.js";
 
 const KEY = "walnut.v1";
 const LAST = "walnut.last";
@@ -25,6 +25,7 @@ export function defaultLog() {
     settings: {
       usualRangeMi: 20,
       scooterId: "gt06",
+      spareScooterId: "navee",
       rangeOverrides: {},
       dashMode: "one",
       dashModeReady: true,
@@ -88,6 +89,10 @@ export function loadLog() {
         breakPhoneMin: clampStoredBreak(parsed.settings?.breakPhoneMin),
         batteryPct: clampStoredPct(parsed.settings?.batteryPct),
         spareBatteryPct: clampStoredPct(parsed.settings?.spareBatteryPct),
+        spareScooterId: spareScooterIdFor({
+          scooterId: parsed.settings?.scooterId || "gt06",
+          spareScooterId: parsed.settings?.spareScooterId,
+        }),
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },
         dryDismissed: parsed.settings?.dryDismissed || null,
       },

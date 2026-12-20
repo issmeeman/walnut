@@ -8,7 +8,7 @@ import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.
 import { chargeReadout, clampBatteryPct, clampBreakMin, phoneReadout, recommendDash } from "./recommend.js";
 import { loadDashGoalPrefs, parseGoalDollars, recommendGoal, saveDashGoalPrefs } from "./goal-plan.js";
 import { dayLabel, goalForDate, hoursForDate, loadWeekPlan, parseWeekHours, planWeek, saveWeekPlan, scheduledDates } from "./week-plan.js";
-import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine } from "./scooters.js";
+import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine, spareScooterIdFor } from "./scooters.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
@@ -414,6 +414,7 @@ function dashOptions() {
   return {
     mode: settings.dashMode === "recharge" ? "recharge" : settings.dashMode === "swap" ? "swap" : "one",
     scooterId: settings.scooterId || "gt06",
+    spareScooterId: spareScooterIdFor(settings),
     phonePct: clampBatteryPct(settings.phonePct, 100),
     breakPhoneMin: clampBreakMin(settings.breakPhoneMin, 45),
     batteryPct: clampBatteryPct(settings.batteryPct, 100),
@@ -435,9 +436,10 @@ function setupOpen(plan) {
 
 function setupSummary(opts) {
   const scooter = scooterById(opts.scooterId);
+  const spare = scooterById(opts.spareScooterId);
   const phone = opts.phonePct >= 100 ? "Full" : `${opts.phonePct}%`;
-  const spare = opts.mode === "swap" ? ` · 2nd ${opts.spareBatteryPct}%` : "";
-  return `⚡ ${scooter.shortName} ${opts.batteryPct}%${spare} · 📱 Phone ${phone}`;
+  if (opts.mode === "swap") return `⚡ ${scooter.shortName} ${opts.batteryPct}% + ${spare.shortName} ${opts.spareBatteryPct}% · 📱 Phone ${phone}`;
+  return `⚡ ${scooter.shortName} ${opts.batteryPct}% · 📱 Phone ${phone}`;
 }
 
 function persistDashPrefs() {
@@ -482,15 +484,20 @@ function dashHtml() {
     </div>` : ""}
     <div class="dash-setup"${open ? "" : " hidden"}>
       <div class="dash-scooter-row">
-        <label class="dash-scooter-pick">Scooter
+        <label class="dash-scooter-pick">${opts.mode === "swap" ? "Scooter 1" : "Scooter"}
           <select data-setting="scooterId">
             ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.scooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
           </select>
         </label>
         ${needsAllFull(opts) ? `<button type="button" class="dash-all-full" data-action="dash-all-full">All full</button>` : ""}
       </div>
-      ${batteryRow("batteryPct", "Battery", opts.batteryPct, scooterById(opts.scooterId))}
-      ${opts.mode === "swap" ? batteryRow("spareBatteryPct", "2nd scooter", opts.spareBatteryPct, scooterById(opts.scooterId)) : ""}
+      ${batteryRow("batteryPct", opts.mode === "swap" ? "Scooter 1" : "Battery", opts.batteryPct, scooterById(opts.scooterId))}
+      ${opts.mode === "swap" ? `<label class="dash-scooter-pick dash-spare-pick">Scooter 2
+          <select data-setting="spareScooterId">
+            ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.spareScooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
+          </select>
+        </label>
+        ${batteryRow("spareBatteryPct", "Scooter 2", opts.spareBatteryPct, scooterById(opts.spareScooterId))}` : ""}
       ${phoneRow(opts.phonePct)}
       ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
     </div>
@@ -2297,7 +2304,10 @@ function bind() {
     if (key === "batteryPct" || key === "spareBatteryPct") {
       const pct = clampBatteryPct(event.target.value, 100);
       const readout = document.querySelector(`[data-batt-readout="${key}"]`);
-      if (readout) readout.textContent = chargeReadout(pct, scooterById(state.log.settings.scooterId));
+      const scooter = key === "spareBatteryPct"
+        ? scooterById(spareScooterIdFor(state.log.settings))
+        : scooterById(state.log.settings.scooterId);
+      if (readout) readout.textContent = chargeReadout(pct, scooter);
     }
     if (key === "phonePct") {
       const pct = clampBatteryPct(event.target.value, 100);
@@ -2337,10 +2347,17 @@ function bind() {
     }
     if (t.dataset.setting === "scooterId") {
       state.log.settings = { ...state.log.settings, ...applyScooterChoice(state.log.settings, t.value) };
+      if (!state.log.settings.spareScooterId) state.log.settings.spareScooterId = spareScooterIdFor(state.log.settings);
       saveLog(state.log);
       recompute();
       renderScooter();
       renderNow();
+    }
+    if (t.dataset.setting === "spareScooterId") {
+      state.log.settings.spareScooterId = scooterById(t.value).id;
+      saveLog(state.log);
+      if (state.dashAsked) recompute();
+      else renderNow();
     }
     if (t.dataset.setting === "batteryPct" || t.dataset.setting === "spareBatteryPct" || t.dataset.setting === "phonePct") {
       state.log.settings[t.dataset.setting] = clampBatteryPct(t.value, 100);

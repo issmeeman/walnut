@@ -825,6 +825,7 @@ body[data-sky="dawn"] .dash-rec {
   color: rgba(255, 255, 255, 0.94);
   gap: 3px;
 }
+.dash-spare-pick { margin-top: 6px; }
 .dash-rec select {
   min-height: 36px;
   height: 36px;

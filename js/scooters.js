@@ -42,6 +42,15 @@ export function scooterById(id) {
   return SCOOTERS.find((row) => row.id === id) || SCOOTERS[0];
 }
 
+export function defaultSpareScooterId(scooterId) {
+  return scooterById(scooterId).id === "gt06" ? "navee" : "gt06";
+}
+
+export function spareScooterIdFor(settings = {}) {
+  if (settings.spareScooterId) return scooterById(settings.spareScooterId).id;
+  return defaultSpareScooterId(settings.scooterId);
+}
+
 /** Crisp PACK line for the scooter currently selected. */
 export function scooterSpecLine(scooter) {
   const row = scooter && scooter.safeMildMi ? scooter : scooterById(scooter);
