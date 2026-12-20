@@ -60,6 +60,7 @@ const state = {
   dashAsked: false,
   dashPlan: null,
   dashNotesOpen: false,
+  dashSetupOpen: true,
 };
 
 const THEME = {
@@ -403,87 +404,161 @@ function dashOptions() {
   };
 }
 
+function battTone(pct, max = 100) {
+  const share = max > 0 ? (Number(pct) / max) * 100 : 0;
+  if (share >= 70) return "high";
+  if (share >= 35) return "mid";
+  return "low";
+}
+
+function setupOpen(plan) {
+  if (!plan?.ok) return true;
+  return Boolean(state.dashSetupOpen);
+}
+
+function setupSummary(opts) {
+  const scooter = scooterById(opts.scooterId);
+  const phone = opts.phonePct >= 100 ? "Full" : `${opts.phonePct}%`;
+  const spare = opts.mode === "swap" ? ` · 2nd ${opts.spareBatteryPct}%` : "";
+  return `⚡ ${scooter.shortName} ${opts.batteryPct}%${spare} · 📱 Phone ${phone}`;
+}
+
 function dashHtml() {
   const value = state.dashHours ?? "";
   const plan = state.dashPlan;
   const opts = dashOptions();
+  const open = setupOpen(plan);
   let body = "";
   if (plan && !plan.ok) body = `<p class="err" role="alert">${esc(plan.error)}</p>`;
   else if (plan?.ok) body = dashPlanHtml(plan);
+  const details = plan?.ok && (plan.assumptions || []).length
+    ? `<button type="button" class="dash-details" data-action="dash-details" aria-expanded="${state.dashNotesOpen ? "true" : "false"}">Assumptions ${state.dashNotesOpen ? "▴" : "▾"}</button>`
+    : "";
   return `<section class="block dash-rec" aria-label="Dash recommender">
-    <h2>Dash recommender</h2>
+    <div class="dash-top">
+      <h2>Dash recommender</h2>
+      ${details}
+    </div>
     <form class="dash-form" id="dash-form">
-      <label>Hours before 11:59 PM
-        <input id="dash-hours" type="number" inputmode="decimal" min="0.5" step="0.5" placeholder="3" enterkeyhint="go" autocomplete="off" value="${esc(value)}">
-      </label>
-      <button class="primary" type="submit">Plan it</button>
+      <input id="dash-hours" type="number" inputmode="decimal" min="0.5" step="0.5" placeholder="Hours" aria-label="Hours before 11:59 PM" enterkeyhint="go" autocomplete="off" value="${esc(value)}">
+      <button class="primary dash-go" type="submit">Plan it</button>
     </form>
     <div class="dash-modes" role="group" aria-label="Dash mode">
       <button type="button" class="dash-mode${opts.mode === "one" ? " on" : ""}" data-action="dash-mode" data-mode="one" aria-pressed="${opts.mode === "one" ? "true" : "false"}">1 trip</button>
       <button type="button" class="dash-mode${opts.mode === "swap" ? " on" : ""}" data-action="dash-mode" data-mode="swap" aria-pressed="${opts.mode === "swap" ? "true" : "false"}">2nd scooter</button>
       <button type="button" class="dash-mode${opts.mode === "recharge" ? " on" : ""}" data-action="dash-mode" data-mode="recharge" aria-pressed="${opts.mode === "recharge" ? "true" : "false"}">Recharge same</button>
     </div>
-    <label class="dash-scooter-pick">Scooter
-      <select data-setting="scooterId">
-        ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.scooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
-      </select>
-    </label>
-    ${batteryRow("batteryPct", "Battery", opts.batteryPct, scooterById(opts.scooterId))}
-    ${opts.mode === "swap" ? batteryRow("spareBatteryPct", "2nd scooter", opts.spareBatteryPct, scooterById(opts.scooterId)) : ""}
-    ${phoneRow(opts.phonePct)}
-    ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
-    ${needsAllFull(opts) ? `<button type="button" class="dash-all-full" data-action="dash-all-full">All full</button>` : ""}
+    ${plan?.ok ? `<div class="dash-setup-bar">
+      <span>${esc(setupSummary(opts))}</span>
+      <button type="button" class="dash-adjust" data-action="dash-setup" aria-expanded="${open ? "true" : "false"}">Adjust ${open ? "▴" : "▾"}</button>
+    </div>` : ""}
+    <div class="dash-setup"${open ? "" : " hidden"}>
+      <div class="dash-scooter-row">
+        <label class="dash-scooter-pick">Scooter
+          <select data-setting="scooterId">
+            ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.scooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
+          </select>
+        </label>
+        ${needsAllFull(opts) ? `<button type="button" class="dash-all-full" data-action="dash-all-full">All full</button>` : ""}
+      </div>
+      ${batteryRow("batteryPct", "Battery", opts.batteryPct, scooterById(opts.scooterId))}
+      ${opts.mode === "swap" ? batteryRow("spareBatteryPct", "2nd scooter", opts.spareBatteryPct, scooterById(opts.scooterId)) : ""}
+      ${phoneRow(opts.phonePct)}
+      ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
+    </div>
     ${body}
   </section>`;
 }
 
 function batteryRow(key, label, pct, scooter) {
-  return `<label class="dash-batt">
+  return `<label class="dash-batt" data-tone="${battTone(pct)}">
     <span>${esc(label)}</span>
-    <input type="range" min="0" max="100" step="5" value="${esc(String(pct))}" data-setting="${esc(key)}" aria-label="${esc(label)} percent">
+    <input type="range" min="0" max="100" step="5" value="${esc(String(pct))}" style="--fill:${esc(String(pct))}%" data-setting="${esc(key)}" aria-label="${esc(label)} percent">
     <b data-batt-readout="${esc(key)}">${esc(chargeReadout(pct, scooter))}</b>
   </label>`;
 }
 
 function phoneRow(pct) {
-  return `<label class="dash-batt">
+  return `<label class="dash-batt" data-tone="${battTone(pct)}">
     <span>Phone</span>
-    <input type="range" min="0" max="100" step="5" value="${esc(String(pct))}" data-setting="phonePct" aria-label="Phone percent">
+    <input type="range" min="0" max="100" step="5" value="${esc(String(pct))}" style="--fill:${esc(String(pct))}%" data-setting="phonePct" aria-label="Phone percent">
     <b data-batt-readout="phonePct">${esc(phoneReadout(pct))}</b>
   </label>`;
 }
 
 function breakPhoneRow(mins) {
-  return `<label class="dash-batt">
+  const fill = Math.round((mins / 45) * 100);
+  return `<label class="dash-batt" data-tone="${battTone(mins, 45)}">
     <span>Break phone</span>
-    <input type="range" min="0" max="45" step="5" value="${esc(String(mins))}" data-setting="breakPhoneMin" aria-label="Break phone minutes">
+    <input type="range" min="0" max="45" step="5" value="${esc(String(mins))}" style="--fill:${fill}%" data-setting="breakPhoneMin" aria-label="Break phone minutes">
     <b data-batt-readout="breakPhoneMin">${esc(`${mins}m`)}</b>
   </label>`;
+}
+
+function tintSlider(input) {
+  const max = Number(input.max) || 100;
+  const value = Number(input.value) || 0;
+  input.style.setProperty("--fill", `${Math.round((value / max) * 100)}%`);
+  const row = input.closest(".dash-batt");
+  if (row) row.dataset.tone = battTone(value, max);
 }
 
 function needsAllFull(opts) {
   return opts.batteryPct < 100 || opts.spareBatteryPct < 100 || opts.phonePct < 100 || (opts.mode !== "one" && opts.breakPhoneMin !== 45);
 }
 
+function payChip(line) {
+  return (line.chips || []).find((chip) => /^~\$/.test(chip)) || "";
+}
+
+function statChips(line) {
+  return (line.chips || []).filter((chip) => !/^~\$/.test(chip));
+}
+
+function chargeSpan(line) {
+  const hit = (line.chips || []).find((chip) => /^\d+% → \d+%$/.test(chip));
+  if (!hit) return null;
+  const [from, to] = hit.split("→").map((part) => Number(String(part).replace("%", "").trim()));
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  return { from, to, label: hit };
+}
+
 function dashPlanHtml(plan) {
   const summary = plan.summary ? `<p class="dash-summary">${esc(plan.summary)}</p>` : "";
   const items = (plan.lines || []).map((line) => {
     if (line.kind === "go") {
-      const chips = (line.chips || []).map((chip) => `<span>${esc(chip)}</span>`).join("");
+      const pay = payChip(line);
+      const chips = statChips(line).map((chip) => `<span>${esc(chip)}</span>`).join("");
       return `<li class="leg" data-band="${esc(line.band || "okay")}">
         <div class="dash-card-top">
           <span class="dash-tag">${esc(line.tag || "LEG")}</span>
           <span class="dash-score ${esc(line.band || "okay")}">${esc(String(line.score ?? ""))} · ${esc(line.verdict || "")}</span>
         </div>
-        <b class="dash-when">${esc(line.when || line.text)}</b>
+        <div class="dash-head">
+          <b class="dash-when">${esc(line.when || line.text)}</b>
+          ${pay ? `<span class="dash-pay">${esc(pay)}</span>` : ""}
+        </div>
         ${chips ? `<div class="dash-chips">${chips}</div>` : ""}
       </li>`;
     }
-    if (line.kind === "turnaround" || line.kind === "charge") {
-      const chips = (line.chips || []).map((chip) => `<span>${esc(chip)}</span>`).join("");
-      return `<li class="charge${line.tag === "CHARGE FIRST" ? " charge-first" : ""}">
+    if (line.kind === "charge") {
+      const span = chargeSpan(line);
+      const phone = (line.chips || []).find((chip) => chip.startsWith("Phone"));
+      return `<li class="charge charge-first">
         <div class="dash-card-top">
-          <span class="dash-tag home">${esc(line.tag || "HOME BREAK")}</span>
+          <span class="dash-tag home">⚡ ${esc(line.tag || "CHARGE FIRST")}</span>
+          ${line.duration ? `<span class="dash-dur">${esc(line.duration)}</span>` : ""}
+        </div>
+        <b class="dash-when">${esc(line.when || line.text)}</b>
+        ${span ? `<div class="dash-chargebar" aria-label="${esc(span.label)}"><em style="width:${span.to}%"></em><i style="width:${span.from}%"></i><span>${esc(span.label)}</span></div>` : ""}
+        ${phone ? `<div class="dash-chips"><span>${esc(phone)}</span></div>` : ""}
+      </li>`;
+    }
+    if (line.kind === "turnaround") {
+      const chips = (line.chips || []).map((chip) => `<span>${esc(chip)}</span>`).join("");
+      return `<li class="charge home-break">
+        <div class="dash-card-top">
+          <span class="dash-tag home">⌂ ${esc(line.tag || "HOME BREAK")}</span>
           ${line.duration ? `<span class="dash-dur">${esc(line.duration)}</span>` : ""}
         </div>
         <b class="dash-when">${esc(line.when || line.text)}</b>
@@ -504,9 +579,7 @@ function dashPlanHtml(plan) {
   }).join("");
   const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
   const rows = (plan.assumptions || []).map((row) => `<div class="dash-assume"><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join("");
-  const assumptions = rows
-    ? `<details class="fold dash-notes"${state.dashNotesOpen ? " open" : ""}><summary>Assumptions</summary>${rows}</details>`
-    : "";
+  const assumptions = rows && state.dashNotesOpen ? `<div class="dash-notes">${rows}</div>` : "";
   return `${summary}${list}${assumptions}`;
 }
 
@@ -1844,6 +1917,12 @@ function bind() {
       saveLog(state.log);
       if (state.dashAsked) recompute();
       else renderNow();
+    } else if (action === "dash-setup") {
+      state.dashSetupOpen = !state.dashSetupOpen;
+      renderNow();
+    } else if (action === "dash-details") {
+      state.dashNotesOpen = !state.dashNotesOpen;
+      renderNow();
     } else if (action === "dash-mode") {
       state.log.settings.dashMode = el.dataset.mode === "recharge" ? "recharge" : el.dataset.mode === "swap" ? "swap" : "one";
       state.log.settings.dashModeReady = true;
@@ -1929,12 +2008,16 @@ function bind() {
     const input = form.querySelector("#dash-hours");
     if (input) state.dashHours = input.value;
     state.dashAsked = true;
+    state.dashSetupOpen = false;
     recompute();
   });
 
   document.body.addEventListener("input", (event) => {
     if (event.target?.id === "dash-hours") state.dashHours = event.target.value;
     const key = event.target?.dataset?.setting;
+    if (key === "batteryPct" || key === "spareBatteryPct" || key === "phonePct" || key === "breakPhoneMin") {
+      tintSlider(event.target);
+    }
     if (key === "batteryPct" || key === "spareBatteryPct") {
       const pct = clampBatteryPct(event.target.value, 100);
       const readout = document.querySelector(`[data-batt-readout="${key}"]`);
@@ -1951,10 +2034,6 @@ function bind() {
       if (readout) readout.textContent = `${mins}m`;
     }
   });
-
-  document.body.addEventListener("toggle", (event) => {
-    if (event.target?.classList?.contains("dash-notes")) state.dashNotesOpen = event.target.open;
-  }, true);
 
   document.body.addEventListener("change", async (event) => {
     const t = event.target;

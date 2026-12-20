@@ -616,6 +616,9 @@ test("the widget is on the Now screen and the shell cache includes it", () => {
   assert.match(app, /Recharge same/);
   assert.match(app, /opts.mode === "one"/);
   assert.match(app, /Assumptions/);
+  assert.match(app, /dash-setup/);
+  assert.match(app, /Adjust/);
+  assert.match(app, /dashSetupOpen/);
   assert.match(sw, /js\/recommend\.js/);
   assert.match(sw, /js\/scooters\.js/);
   assert.match(sw, new RegExp(SHELL));
