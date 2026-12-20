@@ -679,7 +679,7 @@ input, select {
 .dash-form .primary { white-space: nowrap; padding-inline: 16px; }
 .dash-modes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 6px;
   margin-top: 10px;
   padding: 4px;
@@ -692,8 +692,10 @@ input, select {
   color: rgba(255, 255, 255, 0.86);
   min-height: 40px;
   border-radius: 11px;
-  font-size: 0.86rem;
+  padding: 0 4px;
+  font-size: 0.74rem;
   font-weight: 650;
+  white-space: nowrap;
 }
 .dash-mode.on {
   background: rgba(255, 255, 255, 0.16);

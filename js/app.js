@@ -394,7 +394,7 @@ function renderNow() {
 function dashOptions() {
   const settings = state.log.settings || {};
   return {
-    mode: settings.dashMode === "recharge" ? "recharge" : "swap",
+    mode: settings.dashMode === "recharge" ? "recharge" : settings.dashMode === "swap" ? "swap" : "one",
     scooterId: settings.scooterId || "gt06",
     phoneCharge: settings.phoneCharge !== false,
     phoneChargeMin: Number(settings.phoneChargeMin) > 0 ? Number(settings.phoneChargeMin) : 45,
@@ -418,14 +418,15 @@ function dashHtml() {
       </label>
       <button class="primary" type="submit">Plan it</button>
     </form>
-    <div class="dash-modes" role="group" aria-label="Scooter turnaround">
+    <div class="dash-modes" role="group" aria-label="Dash mode">
+      <button type="button" class="dash-mode${opts.mode === "one" ? " on" : ""}" data-action="dash-mode" data-mode="one" aria-pressed="${opts.mode === "one" ? "true" : "false"}">1 trip</button>
       <button type="button" class="dash-mode${opts.mode === "swap" ? " on" : ""}" data-action="dash-mode" data-mode="swap" aria-pressed="${opts.mode === "swap" ? "true" : "false"}">2nd scooter</button>
       <button type="button" class="dash-mode${opts.mode === "recharge" ? " on" : ""}" data-action="dash-mode" data-mode="recharge" aria-pressed="${opts.mode === "recharge" ? "true" : "false"}">Recharge same</button>
     </div>
-    <label class="check dash-phone">
+    ${opts.mode === "one" ? "" : `<label class="check dash-phone">
       <span>Phone charge · ${esc(String(opts.phoneChargeMin))} min</span>
       <input id="dash-phone" type="checkbox" data-setting="phoneCharge"${opts.phoneCharge ? " checked" : ""}>
-    </label>
+    </label>`}
     <label class="dash-scooter-pick">Scooter
       <select data-setting="scooterId">
         ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.scooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
@@ -1810,7 +1811,8 @@ function bind() {
     } else if (action === "refresh") {
       await refreshNow();
     } else if (action === "dash-mode") {
-      state.log.settings.dashMode = el.dataset.mode === "recharge" ? "recharge" : "swap";
+      state.log.settings.dashMode = el.dataset.mode === "recharge" ? "recharge" : el.dataset.mode === "swap" ? "swap" : "one";
+      state.log.settings.dashModeReady = true;
       saveLog(state.log);
       if (state.dashAsked) recompute();
       else renderNow();

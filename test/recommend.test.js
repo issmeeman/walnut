@@ -173,6 +173,52 @@ test("the hours budget is spent on the highest scores and not past the ask", () 
   assert.ok(stretchMiles(plan).every((m) => m <= 20.2));
 });
 
+test("1 trip stays one continuous window and never splits", () => {
+  const start = at(2026, 12, 18, 12, 0);
+  const slots = halfHours(start, 20, 80);
+  const pace = { measured: true, mph: 4, n: 6, note: "measured" };
+  const plan = planFromSlots(slots, 1.5, pace, start, { mode: "one", scooterId: "navee", batteryPct: 60 });
+  assert.equal(plan.split, false);
+  assert.equal(plan.stretches.length, 1);
+  assert.equal(plan.lines.filter((line) => line.kind === "go").length, 1);
+  assert.equal(plan.lines.some((line) => line.kind === "turnaround"), false);
+  assert.equal(plan.lines.find((line) => line.kind === "go").tag, "1 TRIP");
+  assert.doesNotMatch(plan.lines.map((line) => line.tag || "").join(" "), /LEG 1/);
+  assert.ok(Math.abs(plan.plannedHours - 1.5) < 0.05, `planned ${plan.plannedHours}`);
+  assert.match(plan.summary, /1 trip · 1\.5 hr/);
+});
+
+test("1 trip waits to charge when the current battery cannot cover the ask", () => {
+  const start = at(2026, 12, 18, 12, 0);
+  const slots = halfHours(start, 24, 80);
+  const pace = { measured: true, mph: 8, n: 6, note: "measured" };
+  const plan = planFromSlots(slots, 2, pace, start, { mode: "one", scooterId: "gt06", batteryPct: 20 });
+  assert.equal(plan.split, false);
+  assert.equal(plan.stretches.length, 1);
+  assert.ok(Date.parse(plan.stretches[0].start) > start.getTime() + 20 * 60000, plan.stretches[0].start);
+  const chip = (plan.lines.find((line) => line.kind === "go").chips || []).join(" ");
+  assert.match(`${plan.summary} ${chip}`, /Charge .+ first/);
+});
+
+test("1 trip caps to the battery when charging cannot finish in time", () => {
+  const start = at(2026, 12, 18, 21, 0);
+  const end = at(2026, 12, 18, 23, 59);
+  const slots = [];
+  for (let t = start.getTime(); t < end.getTime() - 10 * 60000; t += 30 * 60000) {
+    slots.push(slot(new Date(t), 0.5, 80));
+  }
+  const plan = planFromSlots(slots, 4, { measured: true, mph: 8, n: 6, note: "measured" }, start, {
+    mode: "one",
+    scooterId: "navee",
+    batteryPct: 40,
+  });
+  assert.equal(plan.split, false);
+  assert.ok(plan.plannedHours < 3.6, `planned ${plan.plannedHours}`);
+  assert.ok(plan.plannedHours >= 0.5, `planned ${plan.plannedHours}`);
+  const text = `${plan.summary} ${(plan.lines.find((line) => line.kind === "go")?.chips || []).join(" ")}`;
+  assert.match(text, /Battery cap|Switch to 2nd scooter/);
+});
+
 test("a short dash stays one leg when range and phone both cover it", () => {
   const start = at(2026, 12, 18, 12, 0);
   const slots = halfHours(start, 16, 80);
@@ -321,9 +367,12 @@ test("the dash day ends at 11:59 PM Eastern", () => {
   assert.equal(summerParts.minute, 59);
 
   const tooMuch = recommendDash({ now: evening, hours: "3", ctx: ctxAt(evening), shifts: [] });
-  assert.equal(tooMuch.ok, false);
-  assert.match(tooMuch.error, /11:59 PM/);
-  assert.match(tooMuch.error, /1 hour 59 minutes/);
+  assert.equal(tooMuch.ok, true, tooMuch.error);
+  assert.ok(tooMuch.plannedHours <= 2.05, `planned ${tooMuch.plannedHours}`);
+  assert.equal(tooMuch.split, false);
+  for (const stretch of tooMuch.stretches) {
+    assert.ok(Date.parse(stretch.end) <= end.getTime());
+  }
 
   const fits = recommendDash({ now: evening, hours: "1", ctx: ctxAt(evening), shifts: [] });
   assert.equal(fits.ok, true, fits.error);
@@ -335,9 +384,12 @@ test("the dash day ends at 11:59 PM Eastern", () => {
     assert.equal(zonedParts(new Date(stretch.end)).isoDate, "2026-12-15");
   }
 
-  const late = recommendDash({ now: at(2026, 12, 15, 23, 0), hours: "1.5", ctx: ctxAt(at(2026, 12, 15, 23, 0)), shifts: [] });
-  assert.equal(late.ok, false);
-  assert.match(late.error, /11:59 PM/);
+  const lateNow = at(2026, 12, 15, 23, 0);
+  const late = recommendDash({ now: lateNow, hours: "1.5", ctx: ctxAt(lateNow), shifts: [] });
+  assert.equal(late.ok, true, late.error);
+  assert.ok(late.plannedHours <= 1.05, `planned ${late.plannedHours}`);
+  assert.equal(late.split, false);
+  assert.ok(Date.parse(late.stretches[0].end) <= endOfDashDay(lateNow).getTime());
 
   const over = recommendDash({ now: at(2026, 12, 15, 23, 59), hours: "0.5", ctx: ctxAt(at(2026, 12, 15, 23, 59)), shifts: [] });
   assert.equal(over.ok, false);
@@ -367,7 +419,7 @@ test("a real Friday plan stays inside today and prefers later hours", () => {
   const open = zonedParts(new Date(plan.stretches[0].start)).hour;
   assert.ok(open >= 16, `opened at ${open}`);
   assert.match(plan.notes.join(" "), /not a measured pace/);
-  assert.match(plan.summary, /1 leg · 2 hr dashing|2 legs/);
+  assert.match(plan.summary, /1 trip · 2 hr|1 leg · 2 hr dashing|2 legs/);
 });
 
 test("gusts that stop the ride are left out of the plan", () => {
@@ -462,8 +514,10 @@ test("the widget is on the Now screen and the shell cache includes it", () => {
   const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(app, /Dash recommender/);
   assert.match(app, /recommendDash/);
+  assert.match(app, /1 trip/);
   assert.match(app, /2nd scooter/);
   assert.match(app, /Recharge same/);
+  assert.match(app, /opts.mode === "one"/);
   assert.match(app, /Assumptions/);
   assert.match(sw, /js\/recommend\.js/);
   assert.match(sw, /js\/scooters\.js/);

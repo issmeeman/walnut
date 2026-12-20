@@ -170,6 +170,15 @@ export function remainingChargeMinutes(batteryPct, fullChargeHours) {
   return Math.round((1 - pct / 100) * hours * 60);
 }
 
+export function chargeMinutesTo(fromPct, toPct, fullChargeHours) {
+  const from = clampBatteryPct(fromPct);
+  const to = clampBatteryPct(toPct);
+  if (to <= from) return 0;
+  const hours = Number(fullChargeHours);
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.round(((to - from) / 100) * hours * 60);
+}
+
 export function chargeReadout(batteryPct, scooter) {
   const pct = clampBatteryPct(batteryPct);
   if (pct >= 100) return "Full";
@@ -187,7 +196,7 @@ export function usableMilesFor(rangeFactor, batteryPct = 100) {
 
 export function normalizeDashOptions(raw = {}) {
   const scooter = scooterById(raw.scooterId || DEFAULT_SCOOTER_ID);
-  const mode = raw.mode === "recharge" ? "recharge" : "swap";
+  const mode = raw.mode === "recharge" ? "recharge" : raw.mode === "swap" ? "swap" : "one";
   const phoneCharge = raw.phoneCharge !== false;
   const phoneChargeMin = clampNum(raw.phoneChargeMin, 0, 180, PHONE_CHARGE_MIN);
   const phoneDashHours = clampNum(raw.phoneDashHours, 1, 8, PHONE_DASH_HOURS);
@@ -570,29 +579,34 @@ function legDetail(win, extra = "") {
   return bits.join(" · ");
 }
 
-function legCard(win, { leg, when, alt = false, forcedNow = false }) {
+function legCard(win, { leg, when, alt = false, forcedNow = false, oneTrip = false, extraChips = [] }) {
   const notable = notableLeg(win, forcedNow);
   const score = Math.round(win.score);
   const verdict = dashVerdict(win.score, win.pieces);
   const band = bandFor(score);
+  const tag = oneTrip ? "1 TRIP" : alt ? "1 BATTERY" : `LEG ${leg}`;
   return {
     kind: "go",
     leg,
-    tag: alt ? "1 BATTERY" : `LEG ${leg}`,
+    tag,
     when: spacedWhen(when),
     score,
     band,
     verdict,
     hoursLabel: compactHours(win.hours),
     milesLabel: `~${milesLabel(packMiles(win))} mi`,
-    chips: [compactHours(win.hours), `~${milesLabel(packMiles(win))} mi`, notable].filter(Boolean),
-    text: `${alt ? "1 battery" : forcedNow ? "Best left" : `Leg ${leg}`} · ${when}`,
+    chips: [compactHours(win.hours), `~${milesLabel(packMiles(win))} mi`, notable, ...extraChips].filter(Boolean),
+    text: `${oneTrip ? "1 trip" : alt ? "1 battery" : forcedNow ? "Best left" : `Leg ${leg}`} · ${when}`,
     detail: legDetail(win, notable),
     reason: notable,
   };
 }
 
-function planSummary({ split, fallback, activeHours, clockHours }) {
+function planSummary({ split, fallback, oneTrip, activeHours, clockHours, note }) {
+  if (oneTrip) {
+    const base = `1 trip · ${compactHours(activeHours)}`;
+    return note ? `${base} · ${note}` : base;
+  }
   if (fallback) return `1 battery · ${compactHours(activeHours)} dashing`;
   if (split) return `2 legs · ${compactHours(activeHours)} dashing · ${compactClock(clockHours)} total`;
   return `1 leg · ${compactHours(activeHours)} dashing`;
@@ -682,7 +696,7 @@ function describeSingle(win, slots, asked, pace, now, opts, extra = {}) {
   const startsNow = nowMs != null && win.startMs - nowMs < 60000;
   const forcedNow = startsNow && sitOut(win.pieces[0]);
   const when = spanPhrase(win.startMs, win.endMs, forcedNow ? null : nowMs);
-  lines.push(legCard(win, { leg: 1, when, alt: Boolean(extra.alt), forcedNow }));
+  lines.push(legCard(win, { leg: 1, when, alt: Boolean(extra.alt), forcedNow, oneTrip: Boolean(extra.oneTrip), extraChips: extra.chips || [] }));
   const skip = blockedLine(slots);
   if (skip.line) lines.push(skip.line);
   if (slots[0] && sitOut(slots[0]) && !startsNow) {
@@ -697,7 +711,7 @@ function describeSingle(win, slots, asked, pace, now, opts, extra = {}) {
     stretches: [publicStretch(win)],
     lines,
     notes,
-    summary: extra.summary || planSummary({ split: false, fallback: Boolean(extra.alt), activeHours: win.hours, clockHours: win.hours }),
+    summary: extra.summary || planSummary({ split: false, fallback: Boolean(extra.alt), oneTrip: Boolean(extra.oneTrip), activeHours: win.hours, clockHours: win.hours, note: extra.note }),
     plannedHours: win.hours,
     clockHours,
     activeHours: win.hours,
@@ -811,11 +825,60 @@ function emptyPlan(hoursWanted, pace, slots, why) {
   };
 }
 
+function planOneTrip(slots, hoursWanted, pace, now, opts) {
+  const phoneCap = 12;
+  const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
+  const fit = chooseWindow(slots, hoursWanted, pace, phoneCap, opts.batteryPct);
+  if (fit) {
+    return describeSingle(fit, slots, hoursWanted, pace, now, opts, {
+      oneTrip: true,
+      summary: planSummary({ oneTrip: true, activeHours: fit.hours, clockHours: fit.hours }),
+    });
+  }
+
+  for (let pct = opts.batteryPct + 5; pct <= 100; pct += 5) {
+    const chargeMin = chargeMinutesTo(opts.batteryPct, pct, opts.scooter.fullChargeHours);
+    if (!(chargeMin > 0) || origin == null) continue;
+    const later = slotsAfter(slots, origin + chargeMin * 60000);
+    const win = chooseWindow(later, hoursWanted, pace, phoneCap, pct);
+    if (!win) continue;
+    const note = `Charge ${compactClock(chargeMin / 60)} first`;
+    const charged = { ...opts, batteryPct: pct };
+    return describeSingle(win, later, hoursWanted, pace, now, charged, {
+      oneTrip: true,
+      chips: [note],
+      note,
+      summary: planSummary({ oneTrip: true, activeHours: win.hours, clockHours: win.hours, note }),
+    });
+  }
+
+  const cappedOpts = { ...opts, phoneDashHours: phoneCap };
+  const capped = longestOneBattery(slots, pace, cappedOpts);
+  if (capped) {
+    const note = hoursWanted >= 3 ? `Switch to 2nd scooter for ${compactHours(hoursWanted)}` : `Battery cap · ${compactHours(capped.hours)}`;
+    return describeSingle(capped, slots, hoursWanted, pace, now, opts, {
+      oneTrip: true,
+      chips: [note],
+      note,
+      summary: planSummary({ oneTrip: true, activeHours: capped.hours, clockHours: capped.hours, note }),
+    });
+  }
+
+  const blocked = findBlocked(slots);
+  const why = blocked?.reason
+    ? `No rideable window left today. ${blocked.reason}`
+    : "No rideable window left today before 11:59 PM.";
+  return emptyPlan(hoursWanted, pace, slots, why);
+}
+
 export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}) {
   const normalized = (slots || []).map(normalizeSlot).filter((slot) => slot.endMs > slot.startMs && slot.hours > 0);
   const usedPace = pace || milesPaceFromShifts([]);
   let opts = normalizeDashOptions(options);
   let planSlots = normalized;
+  if (opts.mode === "one") {
+    return { asked: hoursWanted, pace: usedPace, ...planOneTrip(planSlots, hoursWanted, usedPace, now, opts) };
+  }
   if (usableMilesFor(1, opts.batteryPct) <= 0.2) {
     const delayMin = remainingChargeMinutes(opts.batteryPct, opts.scooter.fullChargeHours);
     const origin = now instanceof Date ? now.getTime() : planSlots[0]?.startMs;
@@ -875,12 +938,16 @@ export function recommendDash({ now, hours, ctx, shifts, options } = {}) {
   const base = { remainingHours, end: end.toISOString(), stretches: [], lines: [], notes: [], plannedHours: 0 };
   const parsed = parseDashHours(hours);
   if (parsed.error) return { ok: false, ...base, error: parsed.error };
+  const mode = normalizeDashOptions(options).mode;
   if (remainingHours < parsed.hours - 1 / 120) {
-    const why =
-      remainingHours < MIN_TAKE_HOURS
-        ? "Today's dash window ends at 11:59 PM, and there isn't time left for a dash."
-        : `Only ${formatRemaining(remainingHours)} left before 11:59 PM. That's not enough for ${formatHours(parsed.hours)} of dash time.`;
-    return { ok: false, ...base, error: why };
+    const canCap = mode === "one" && remainingHours >= 0.5 - 1 / 120;
+    if (!canCap) {
+      const why =
+        remainingHours < MIN_TAKE_HOURS
+          ? "Today's dash window ends at 11:59 PM, and there isn't time left for a dash."
+          : `Only ${formatRemaining(remainingHours)} left before 11:59 PM. That's not enough for ${formatHours(parsed.hours)} of dash time.`;
+      return { ok: false, ...base, error: why };
+    }
   }
   const pace = milesPaceFromShifts(shifts);
   const slots = buildSlots(now, end, ctx || {});

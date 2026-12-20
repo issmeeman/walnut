@@ -18,7 +18,8 @@ export function defaultLog() {
     settings: {
       usualRangeMi: 18,
       scooterId: "gt06",
-      dashMode: "swap",
+      dashMode: "one",
+      dashModeReady: true,
       phoneCharge: true,
       phoneChargeMin: 45,
       batteryPct: 100,
@@ -68,7 +69,10 @@ export function loadLog() {
       settings: {
         usualRangeMi: Number(parsed.settings?.usualRangeMi) || 18,
         scooterId: parsed.settings?.scooterId || "gt06",
-        dashMode: parsed.settings?.dashMode === "recharge" ? "recharge" : "swap",
+        dashMode: parsed.settings?.dashModeReady
+          ? (parsed.settings?.dashMode === "recharge" ? "recharge" : parsed.settings?.dashMode === "swap" ? "swap" : "one")
+          : "one",
+        dashModeReady: true,
         phoneCharge: parsed.settings?.phoneCharge !== false,
         phoneChargeMin: Number(parsed.settings?.phoneChargeMin) > 0 ? Number(parsed.settings.phoneChargeMin) : 45,
         batteryPct: clampStoredPct(parsed.settings?.batteryPct),
