@@ -53,8 +53,8 @@ test("goal rates use the live 106-dash fit and a $12 floor", () => {
   const hot = goalRates(80);
   const pay = payFromScore(80);
   assert.ok(Math.abs(hot.mid - pay.perHour) < 1e-9);
-  assert.equal(hot.high, pay.perHour + fit.band);
-  assert.equal(hot.low, Math.max(GOAL_RATE_FLOOR, pay.perHour - fit.band));
+  assert.equal(hot.high, pay.high);
+  assert.equal(hot.low, Math.max(GOAL_RATE_FLOOR, pay.low));
   const slow = goalRates(10);
   assert.ok(slow.low >= GOAL_RATE_FLOOR);
   assert.equal(parseGoalDollars("$100").dollars, 100);

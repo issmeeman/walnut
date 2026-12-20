@@ -150,6 +150,13 @@ export function historySpan() {
  */
 export const SCORE_FIT = { intercept: 11.5, slope: 0.42, band: 7, minScore: 34, maxScore: 90 };
 
+/**
+ * Semester dashes were mostly cherry-picked. Keep 76% of the fitted line so
+ * Slow/Okay hours land near real Monday pay, and peak hours stay at or under
+ * the old estimate. Rebuilds of scoreFit keep this factor in payFromScore.
+ */
+export const PAY_KEEP = 0.76;
+
 let activeFit = { ...SCORE_FIT };
 
 function finiteFit(fit) {
@@ -188,8 +195,10 @@ applyScoreFit(INSIGHTS?.scoreFit);
 export function payFromScore(score) {
   const fit = activeFit;
   const s = clamp(Number(score), fit.minScore, fit.maxScore);
-  const perHour = fit.intercept + fit.slope * s;
-  return { perHour, low: perHour - fit.band, high: perHour + fit.band };
+  const raw = fit.intercept + fit.slope * s;
+  const perHour = raw * PAY_KEEP;
+  const band = fit.band * PAY_KEEP;
+  return { perHour, low: perHour - band, high: perHour + band, band, rawPerHour: raw };
 }
 
 /**

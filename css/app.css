@@ -1372,9 +1372,15 @@ body.week-lock { overflow: hidden; }
 .week-when {
   display: block;
   margin-top: 4px;
-  font-size: 1.05rem;
-  font-weight: 760;
-  letter-spacing: -0.03em;
+  font-size: 0.92rem;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+}
+.week-when.week-leg {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  font-weight: 680;
+  color: rgba(255, 255, 255, 0.9);
 }
 .week-pay {
   display: inline-block;

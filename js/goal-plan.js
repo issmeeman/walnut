@@ -38,9 +38,9 @@ export function goalRates(score) {
   const pay = payFromScore(score);
   return {
     mid: pay.perHour,
-    low: Math.max(GOAL_RATE_FLOOR, pay.perHour - fit.band),
-    high: pay.perHour + fit.band,
-    band: fit.band,
+    low: Math.max(GOAL_RATE_FLOOR, pay.low),
+    high: pay.high,
+    band: pay.band ?? fit.band,
   };
 }
 

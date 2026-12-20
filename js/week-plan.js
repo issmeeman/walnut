@@ -1,7 +1,6 @@
 import { payFromScore } from "./earn.js";
 import { parseGoalDollars, recommendGoal } from "./goal-plan.js";
 import {
-  PHONE_DASH_HOURS,
   buildSlots,
   compactHours,
   endOfDashDay,
@@ -234,22 +233,51 @@ function coversAsk(plan, hours) {
   return planned >= hours - 0.05 && planned <= hours + 0.12;
 }
 
-/**
- * Reuse the daily planner. A long ask that will not fit one phone/scooter leg
- * is split around a home break, even when the live card is set to 1 trip.
- */
+/** Plan the day in the mode the rider picked. 1 trip stays one leg. */
 export function planDayHours(slots, hours, pace, now, options = {}) {
   const opts = futureOptions(options, Boolean(options.today));
-  const wantSplit = hours > PHONE_DASH_HOURS + 0.02;
-  const primary = wantSplit && opts.mode === "one" ? { ...opts, mode: "swap" } : opts;
-  let plan = planFromSlots(slots, hours, pace, now, primary);
-  if (coversAsk(plan, hours)) return plan;
-  if (primary.mode !== "swap") {
-    const split = planFromSlots(slots, hours, pace, now, { ...opts, mode: "swap" });
-    if (coversAsk(split, hours)) return split;
-    if ((split.plannedHours || 0) > 0 && !split.fallback) return split;
+  return planFromSlots(slots, hours, pace, now, opts);
+}
+
+function hourText(hours) {
+  const n = Math.round(Number(hours) * 10) / 10;
+  return `${n} hr`;
+}
+
+function scooterName(stretch, fallback) {
+  return stretch?.scooterShort || fallback || "";
+}
+
+export function weekDayLines(plan, options = {}) {
+  const opts = normalizeDashOptions(options);
+  const stretches = plan?.stretches || [];
+  if (!stretches.length) return { kit: "", lines: [] };
+  if (stretches.length < 2 || !plan.split) {
+    const leg = stretches[0];
+    const name = scooterName(leg, opts.scooter.shortName);
+    return {
+      kit: "1 scooter",
+      lines: [`${spacedWhen(Date.parse(leg.start), Date.parse(leg.end))} · ${hourText(leg.hours)}${name ? ` · ${name}` : ""}`],
+    };
   }
-  return plan;
+  const recharge = opts.mode === "recharge";
+  const leg1 = stretches[0];
+  const leg2 = stretches[1];
+  const name1 = scooterName(leg1, opts.scooter.shortName);
+  const name2 = scooterName(leg2, recharge ? opts.scooter.shortName : opts.spareScooter.shortName);
+  const gapStart = Date.parse(leg1.end);
+  const gapEnd = Date.parse(leg2.start);
+  const phoneMin = plan.turnaround?.phoneMin ?? opts.breakPhoneMin;
+  const breakLabel = recharge ? "Home recharge" : "Home swap";
+  const phoneBit = phoneMin > 0 ? ` (${phoneMin}m phone)` : "";
+  return {
+    kit: recharge ? "1 scooter · recharge" : "2 scooters",
+    lines: [
+      `Leg 1 · ${name1} · ${spacedWhen(Date.parse(leg1.start), Date.parse(leg1.end))} (${hourText(leg1.hours)})`,
+      `${breakLabel} · ${spacedWhen(gapStart, gapEnd)}${phoneBit}`,
+      `Leg 2 · ${name2} · ${spacedWhen(Date.parse(leg2.start), Date.parse(leg2.end))} (${hourText(leg2.hours)})`,
+    ],
+  };
 }
 
 function emptyDay(isoDate, hours, looseness, why) {
@@ -359,9 +387,11 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
         end: stretch.end,
         hours: stretch.hours,
         score: stretch.score,
+        scooterShort: stretch.scooterShort || "",
         when: `${formatGoalWhen(stretch.start, stretch.end)} · ~${Math.round(stretch.hours * 10) / 10} hr`,
       }))
       : windowsFromPlan(plan);
+    const ride = weekDayLines(plan, dayOptions);
     const planned = plan.plannedHours || hours;
     totalHours += planned;
     payLow += money.low;
@@ -385,6 +415,8 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       pay: money,
       payLabel: money.label,
       split: Boolean(plan.split),
+      kit: ride.kit,
+      lines: ride.lines,
       turnaround: plan.turnaround || null,
       looseness,
       tag: looseness.show ? looseness.label : "",

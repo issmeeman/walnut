@@ -225,7 +225,9 @@ test("a 4 hour day splits into two legs around a home break", () => {
   assert.ok(4 > PHONE_DASH_HOURS);
   const slots = daySlots("2026-12-22", (hour) => (hour >= 11 && hour <= 13 ? 70 : hour >= 17 && hour <= 20 ? 84 : 40));
   const pace = milesPaceFromShifts([]);
-  const plan = planDayHours(slots, 4, pace, null, { mode: "one", today: false, scooterId: "gt06" });
+  const one = planDayHours(slots, 4, pace, null, { mode: "one", today: false, scooterId: "gt06" });
+  assert.equal(one.split, false, one.summary);
+  const plan = planDayHours(slots, 4, pace, null, { mode: "swap", today: false, scooterId: "gt06", spareScooterId: "navee" });
   assert.equal(plan.split, true, plan.summary);
   assert.equal(plan.stretches.length, 2);
   assert.ok(plan.turnaround);
@@ -240,13 +242,71 @@ test("a 4 hour day splits into two legs around a home break", () => {
     sameHours: 4,
     ctx: ctxAt(now),
     shifts: [],
-    options: { mode: "one", scooterId: "gt06" },
+    options: { mode: "swap", scooterId: "navee", spareScooterId: "gt06", breakPhoneMin: 45 },
   });
   for (const day of week.days) {
     assert.equal(day.split, true, `${day.label} ${day.when}`);
     assert.equal(day.windows.length, 2);
-    assert.match(day.when, /\+/);
+    assert.equal(day.kit, "2 scooters");
+    assert.match(day.lines[0], /^Leg 1 · NAVEE · /);
+    assert.match(day.lines[1], /^Home swap · .+ \(45m phone\)$/);
+    assert.match(day.lines[2], /^Leg 2 · GT06 · /);
   }
+});
+
+test("week plan day cards name the scooter and keep 1 trip to one leg", () => {
+  const now = at(2026, 12, 20, 9, 0);
+  const one = planWeek({
+    now,
+    days: 1,
+    start: "tomorrow",
+    hoursMode: "same",
+    sameHours: 3,
+    ctx: ctxAt(now),
+    shifts: [],
+    options: { mode: "one", scooterId: "navee", outUntil: "21:00" },
+  });
+  assert.equal(one.days[0].kit, "1 scooter");
+  assert.equal(one.days[0].split, false);
+  assert.match(one.days[0].lines[0], /NAVEE/);
+  assert.ok(Date.parse(one.days[0].windows[0].end) <= at(2026, 12, 21, 21, 0).getTime() + 1000);
+
+  const recharge = planWeek({
+    now,
+    days: 1,
+    start: "tomorrow",
+    hoursMode: "same",
+    sameHours: 4,
+    ctx: ctxAt(now),
+    shifts: [],
+    options: { mode: "recharge", scooterId: "navee", breakPhoneMin: 45 },
+  });
+  if (recharge.days[0].split) {
+    assert.equal(recharge.days[0].kit, "1 scooter · recharge");
+    assert.match(recharge.days[0].lines[1], /^Home recharge · /);
+    assert.match(recharge.days[0].lines[2], /NAVEE/);
+  }
+});
+
+test("a $130 Monday goal is not promised in about 4 Okay hours", () => {
+  const now = at(2026, 12, 20, 12, 0);
+  const week = planWeek({
+    now,
+    days: 1,
+    start: "tomorrow",
+    hoursMode: "same",
+    unit: "goal",
+    sameGoal: 130,
+    ctx: ctxAt(now),
+    shifts: [],
+    options: { mode: "swap", scooterId: "gt06", spareScooterId: "navee" },
+  });
+  const day = week.days[0];
+  assert.equal(day.date, "2026-12-21");
+  assert.ok(day.hours > 4.2, `planned ${day.hours} hr for $130`);
+  assert.match(day.goalChip, /Goal \$130/);
+  assert.ok(day.kit);
+  assert.ok(day.lines.length >= 1);
 });
 
 test("week hours parse 0.5 steps and reject a blank same-each-day ask", () => {

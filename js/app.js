@@ -740,14 +740,15 @@ function weekDayCards(result) {
       </li>`;
     }
     const tag = day.tag ? `<span class="week-tag">${esc(day.tag)}</span>` : "";
+    const kit = day.kit ? `<span class="week-tag">${esc(day.kit)}</span>` : "";
     const score = day.score == null ? "" : `<span class="dash-score ${esc(day.band || "okay")}">${esc(String(day.score))} · ${esc(day.verdict || "")}</span>`;
-    const windows = (day.windows || []).map((win) => `<b class="week-when">${esc(win.when)}</b>`).join("");
+    const lines = (day.lines || []).map((line, i) => `<b class="week-when${i ? " week-leg" : ""}">${esc(line)}</b>`).join("");
     return `<li class="week-day" data-band="${esc(day.band || "okay")}">
       <div class="week-day-top">
         <b>${esc(day.label)}</b>
-        <span class="week-pills">${tag}${score}</span>
+        <span class="week-pills">${tag}${kit}${score}</span>
       </div>
-      ${windows || `<b class="week-when">${esc(day.when || day.error || "")}</b>`}
+      ${lines || `<b class="week-when">${esc(day.when || day.error || "")}</b>`}
       ${day.goalChip ? `<span class="week-goal">${esc(day.goalChip)}</span>` : ""}
       ${day.payLabel ? `<span class="week-pay">${esc(day.payLabel)}</span>` : ""}
       ${day.cap ? `<span class="week-cap">${esc(day.cap)}</span>` : ""}

@@ -646,11 +646,12 @@ const payload = {
     missing: rows.filter((r) => !r.hasWeather).length,
   },
   scoreFit,
+  payKeep: 0.76,
   cards,
   audit,
 };
 
-const client = { cards, scoreFit };
+const client = { cards, scoreFit, payKeep: 0.76 };
 writeFileSync(join(root, "data", "insights.json"), `${JSON.stringify(payload, null, 2)}\n`);
 writeFileSync(
   join(root, "js", "insights-data.js"),
