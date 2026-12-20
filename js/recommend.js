@@ -27,9 +27,55 @@ const MILE_FIELDS = ["miles", "mileage", "distanceMi", "distanceMiles"];
 const MIN_MEASURED = 5;
 const HOUR_STEP = 0.25;
 
-export function endOfDashDay(now, timeZone = TZ) {
+export const OUT_UNTIL_CHOICES = [
+  { id: "21:00", label: "9 PM" },
+  { id: "22:00", label: "10 PM" },
+  { id: "23:00", label: "11 PM" },
+  { id: "23:59", label: "Midnight" },
+  { id: "01:00", label: "1 AM" },
+  { id: "02:00", label: "2 AM" },
+  { id: "03:00", label: "3 AM" },
+];
+
+export function normalizeOutUntil(value) {
+  const raw = String(value || "23:59");
+  return OUT_UNTIL_CHOICES.some((row) => row.id === raw) ? raw : "23:59";
+}
+
+export function outUntilLabel(value) {
+  const id = normalizeOutUntil(value);
+  return OUT_UNTIL_CHOICES.find((row) => row.id === id)?.label || "Midnight";
+}
+
+export function phoneRuntimeHours(phonePct) {
+  return Math.max(0, Math.round(PHONE_DASH_HOURS * (clampBatteryPct(phonePct, 100) / 100) * 100) / 100);
+}
+
+export function phoneAfterDash(phonePct, hours) {
+  const start = clampBatteryPct(phonePct, 100);
+  const used = PHONE_DASH_HOURS > 0 ? Math.min(1, Math.max(0, Number(hours) || 0) / PHONE_DASH_HOURS) : 1;
+  return clampBatteryPct(start * (1 - used), 0);
+}
+
+export function phoneAfterBreakCharge(phonePct, breakPhoneMin) {
+  const pct = clampBatteryPct(phonePct, 0);
+  const mins = Math.max(0, Number(breakPhoneMin) || 0);
+  if (mins >= PHONE_CHARGE_MIN) return 100;
+  if (mins <= 0) return pct;
+  return clampBatteryPct(pct + (100 - pct) * (mins / PHONE_CHARGE_MIN), 0);
+}
+
+export function endOfDashDay(now, timeZone = TZ, outUntil = "23:59") {
   const p = zonedParts(now, timeZone);
-  return zonedTimeToUtc(p.year, p.month, p.day, 23, 59, timeZone);
+  const until = normalizeOutUntil(outUntil);
+  const [hour, minute] = until.split(":").map(Number);
+  if (hour < 6) {
+    const todayCut = zonedTimeToUtc(p.year, p.month, p.day, hour, minute, timeZone);
+    if (now.getTime() < todayCut.getTime() && p.hour < 6) return todayCut;
+    const next = new Date(Date.UTC(p.year, p.month - 1, p.day + 1));
+    return zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), hour, minute, timeZone);
+  }
+  return zonedTimeToUtc(p.year, p.month, p.day, hour, minute, timeZone);
 }
 
 export function remainingDashHours(now, end = endOfDashDay(now)) {
@@ -237,13 +283,22 @@ export function normalizeDashOptions(raw = {}) {
     : raw.phoneCharge === false
       ? 0
       : clampBreakMin(raw.phoneChargeMin, PHONE_CHARGE_MIN);
-  const phoneDashHours = clampNum(raw.phoneDashHours, 1, 8, PHONE_DASH_HOURS);
+  const overrides = raw.rangeOverrides && typeof raw.rangeOverrides === "object" ? raw.rangeOverrides : {};
+  const withRange = (row) => {
+    const n = Number(overrides[row.id]);
+    return Number.isFinite(n) && n >= 5 ? { ...row, safeMildMi: n } : row;
+  };
+  const phoneDashHours = raw.phoneDashHours != null
+    ? clampNum(raw.phoneDashHours, 0.25, 8, PHONE_DASH_HOURS)
+    : Math.max(0.25, phoneRuntimeHours(phonePct));
   return {
     mode,
     scooterId: scooter.id,
-    scooter,
+    scooter: withRange(scooter),
     spareScooterId: spareScooter.id,
-    spareScooter,
+    spareScooter: withRange(spareScooter),
+    rangeOverrides: overrides,
+    outUntil: normalizeOutUntil(raw.outUntil),
     phonePct,
     phoneCharge: breakPhoneMin > 0,
     phoneChargeMin: breakPhoneMin,
@@ -453,7 +508,8 @@ function growWindow(slots, startIdx, hoursWanted, pace, phoneDashHours, batteryP
     const mph = milesPerHour(slot.score, pace);
     const roomHours = mph > 0 ? Math.max(0, (usable - miles) / mph) : capHours - acc;
     const take = Math.min(slot.hours, capHours - acc, roomHours);
-    if (take < MIN_TAKE_HOURS - 1e-6) break;
+    if (take <= 1e-6) break;
+    if (take < MIN_TAKE_HOURS - 1e-6 && capHours - acc >= MIN_TAKE_HOURS - 1e-6) break;
     pieces.push(takePiece(slot, take, pace, slot.startMs));
     acc += take;
     miles += take * mph;
@@ -494,7 +550,7 @@ function preferLater(slots, windows) {
 
 function bestWindow(slots, windows) {
   const pool = preferLater(slots, windows).slice();
-  pool.sort((a, b) => b.score - a.score || a.startMs - b.startMs);
+  pool.sort((a, b) => (Math.abs(b.score - a.score) <= 0.05 ? 0 : b.score - a.score) || a.startMs - b.startMs);
   return pool[0] || null;
 }
 
@@ -518,7 +574,9 @@ function chooseSplit(slots, hoursWanted, pace, opts, now = null) {
   const leg2Scooter = opts.mode === "swap" ? opts.spareScooter : opts.scooter;
   const leg2StartPct = opts.mode === "swap" ? opts.spareBatteryPct : 100;
   for (const [h1, h2] of hourSplits(hoursWanted)) {
-    if (h1 > opts.phoneDashHours + 0.02 || h2 > opts.phoneDashHours + 0.02) continue;
+    const phoneAfter1 = phoneAfterDash(opts.phonePct, h1);
+    const phoneLeg2 = phoneRuntimeHours(phoneAfterBreakCharge(phoneAfter1, opts.mode === "one" ? 0 : opts.breakPhoneMin));
+    if (h1 > opts.phoneDashHours + 0.02 || h2 > phoneLeg2 + 0.02) continue;
     const firsts = preferLater(slots, windowsCovering(slots, h1, pace, opts.phoneDashHours, opts.batteryPct, opts.scooter, now));
     firsts.sort((a, b) => b.score - a.score || a.startMs - b.startMs);
     for (const leg1 of firsts) {
@@ -526,7 +584,7 @@ function chooseSplit(slots, hoursWanted, pace, opts, now = null) {
       const leftover = leftoverBatteryPct(dep1, leg1.miles, leg1.usableMiles);
       const turnaround = turnaroundFor({ ...opts, batteryPct: dep1 }, leftover);
       const later = slotsAfter(slots, leg1.endMs + turnaround.minutes * 60000);
-      const leg2 = chooseWindow(later, h2, pace, opts.phoneDashHours, leg2StartPct, leg2Scooter, now);
+      const leg2 = chooseWindow(later, h2, pace, phoneLeg2, leg2StartPct, leg2Scooter, now);
       if (!leg2) continue;
       const hours = leg1.hours + leg2.hours;
       const score = (leg1.score * leg1.hours + leg2.score * leg2.hours) / hours;
@@ -543,11 +601,11 @@ function chooseSplit(slots, hoursWanted, pace, opts, now = null) {
   return best;
 }
 
-function longestOneBattery(slots, pace, opts) {
+function longestOneBattery(slots, pace, opts, now = null) {
   let best = null;
   const maxHours = Math.min(opts.phoneDashHours, 8);
   for (let hours = maxHours; hours >= 0.5 - 1e-9; hours = Math.round((hours - HOUR_STEP) * 100) / 100) {
-    const win = chooseWindow(slots, hours, pace, opts.phoneDashHours, opts.batteryPct, opts.scooter);
+    const win = chooseWindow(slots, hours, pace, opts.phoneDashHours, opts.batteryPct, opts.scooter, now);
     if (!win) continue;
     if (!best || win.hours > best.hours + 0.02 || (Math.abs(win.hours - best.hours) <= 0.02 && win.score > best.score)) {
       best = win;
@@ -754,7 +812,7 @@ function publicStretch(win, extra = {}) {
     hours: win.hours,
     score: Math.round(win.score),
     miles: Math.round(win.miles * 10) / 10,
-    packMiles: Math.round(win.miles * 10) / 10,
+    packMiles: Math.round((win.miles + COMMUTE_ROUND_TRIP_MI) * 10) / 10,
     safeMiles: win.safeMiles,
     usableMiles: win.usableMiles,
     commuteMiles: COMMUTE_ROUND_TRIP_MI,
@@ -919,18 +977,28 @@ function waitNote(scooterMin, phoneMin) {
 function windowsWithCharging(slots, hoursWanted, pace, opts, now) {
   const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
   const phoneWait = phoneChargeMinutes(opts.phonePct);
+  const readySlots = origin != null && phoneWait > 0 ? slotsAfter(slots, origin + phoneWait * 60000) : slots;
   const found = [];
-  for (let i = 0; i < slots.length; i++) {
-    const startMs = Math.max(slots[i].startMs, origin ?? slots[i].startMs);
-    if (origin != null && startMs + 1000 < origin + phoneWait * 60000) continue;
+  for (let i = 0; i < readySlots.length; i++) {
+    const startMs = readySlots[i].startMs;
     const waitHours = origin != null ? Math.max(0, (startMs - origin) / 3600000) : 0;
     const depPct = departureBatteryPct(opts.batteryPct, waitHours, opts.scooter.fullChargeHours);
-    const win = growWindow(slots, i, hoursWanted, pace, 12, depPct, opts.scooter);
+    const win = growWindow(readySlots, i, hoursWanted, pace, opts.phoneDashHours, depPct, opts.scooter);
     if (!win || win.hours < hoursWanted - 0.02) continue;
     if (win.miles > win.usableMiles + 0.05) continue;
     found.push({ ...win, departurePct: depPct, waitHours });
   }
   return found;
+}
+
+function windowFitsOneCharge(win, pace, opts) {
+  if (!win) return false;
+  const factors = (win.pieces || []).map((piece) => piece.rangeFactor).filter((n) => Number.isFinite(n));
+  const factor = factors.length ? Math.min(...factors) : 1;
+  const depPct = win.departurePct ?? opts.batteryPct;
+  const usable = usableMilesFor(factor, depPct, opts.scooter);
+  const mph = pace?.measured && pace.mph > 0 ? pace.mph : milesPerHour(win.score, pace);
+  return win.miles <= usable + 0.05 && win.hours * mph <= usable + 0.05;
 }
 
 function chargeFirstLine(now, startMs, fromPct, toPct, phonePct) {
@@ -951,15 +1019,14 @@ function chargeFirstLine(now, startMs, fromPct, toPct, phonePct) {
 
 function planOneTrip(slots, hoursWanted, pace, now, opts) {
   const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
-  const factor = weatherFactor(slots);
-  const todaySafe = safeMilesFor(factor, opts.scooter);
-  const mph = pace?.measured && pace.mph > 0 ? pace.mph : 3.5 * MILES_PER_ORDER;
-  const requiredMiles = hoursWanted * mph + COMMUTE_ROUND_TRIP_MI;
-  const minPct = Math.ceil((requiredMiles / todaySafe) * 100);
-  const fitsOneCharge = minPct <= 100;
-
   const found = windowsWithCharging(slots, hoursWanted, pace, opts, now);
   const fit = bestWindow(slots, found);
+  const fitsOneCharge = windowFitsOneCharge(fit, pace, opts);
+  const factor = fit ? Math.min(...(fit.pieces || []).map((piece) => piece.rangeFactor).filter((n) => Number.isFinite(n)), 1) : 1;
+  const todaySafe = safeMilesFor(Number.isFinite(factor) ? factor : 1, opts.scooter);
+  const mph = pace?.measured && pace.mph > 0 ? pace.mph : milesPerHour(fit?.score || 50, pace);
+  const requiredMiles = hoursWanted * mph + COMMUTE_ROUND_TRIP_MI;
+  const minPct = Math.ceil((requiredMiles / Math.max(todaySafe, 0.1)) * 100);
   if (fit && fitsOneCharge) {
     const depPct = fit.departurePct ?? opts.batteryPct;
     const charged = { ...opts, batteryPct: depPct };
@@ -985,7 +1052,11 @@ function planOneTrip(slots, hoursWanted, pace, now, opts) {
     return plan;
   }
 
-  const capped = growWindow(slots, 0, 12, pace, 12, opts.batteryPct, opts.scooter) || longestOneBattery(slots, pace, { ...opts, phoneDashHours: 12 });
+  const phoneWait = phoneChargeMinutes(opts.phonePct);
+  const readySlots = origin != null && phoneWait > 0 ? slotsAfter(slots, origin + phoneWait * 60000) : slots;
+  const capHours = Math.min(hoursWanted, opts.phoneDashHours);
+  const capped = growWindow(readySlots, 0, capHours, pace, opts.phoneDashHours, opts.batteryPct, opts.scooter)
+    || longestOneBattery(readySlots, pace, opts, now);
   const chargeMin = fitsOneCharge ? chargeMinutesTo(opts.batteryPct, Math.max(opts.batteryPct, minPct), opts.scooter.fullChargeHours) : remainingChargeMinutes(opts.batteryPct, opts.scooter.fullChargeHours);
   const readyMs = origin != null ? origin + chargeMin * 60000 : null;
   const endMs = slots.length ? slots[slots.length - 1].endMs : null;
@@ -1052,15 +1123,25 @@ export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}
   if (origin != null && delayMin > 0) planSlots = slotsAfter(planSlots, origin + delayMin * 60000);
   const single = chooseWindow(planSlots, hoursWanted, usedPace, opts.phoneDashHours, opts.batteryPct, opts.scooter, now);
   if (single) {
-    return { asked: hoursWanted, pace: usedPace, ...describeSingle(single, planSlots, hoursWanted, usedPace, now, opts) };
+    const plan = describeSingle(single, planSlots, hoursWanted, usedPace, now, opts);
+    if (now instanceof Date && single.startMs - now.getTime() > 60000 && (opts.batteryPct < 100 || opts.phonePct < 100)) {
+      const depPct = single.departurePct ?? opts.batteryPct;
+      plan.lines.unshift(chargeFirstLine(now, single.startMs, opts.batteryPct, depPct, opts.phonePct));
+    }
+    return { asked: hoursWanted, pace: usedPace, ...plan };
   }
 
   const split = chooseSplit(planSlots, hoursWanted, usedPace, opts, now);
   if (split) {
-    return { asked: hoursWanted, pace: usedPace, ...describeSplit(split, normalized, hoursWanted, usedPace, now, opts) };
+    const plan = describeSplit(split, normalized, hoursWanted, usedPace, now, opts);
+    if (now instanceof Date && split.leg1.startMs - now.getTime() > 60000 && (opts.batteryPct < 100 || opts.phonePct < 100)) {
+      const depPct = split.leg1.departurePct ?? opts.batteryPct;
+      plan.lines.unshift(chargeFirstLine(now, split.leg1.startMs, opts.batteryPct, depPct, opts.phonePct));
+    }
+    return { asked: hoursWanted, pace: usedPace, ...plan };
   }
 
-  const one = longestOneBattery(planSlots, usedPace, opts);
+  const one = longestOneBattery(planSlots, usedPace, opts, now);
   if (opts.mode === "recharge") {
     const why = `Recharge won't fit before 11:59 PM.`;
     if (one) {
@@ -1098,19 +1179,21 @@ export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}
 }
 
 export function recommendDash({ now, hours, ctx, shifts, options } = {}) {
-  const end = endOfDashDay(now);
+  const opts0 = normalizeDashOptions(options);
+  const end = endOfDashDay(now, TZ, opts0.outUntil);
   const remainingHours = remainingDashHours(now, end);
+  const cutoff = outUntilLabel(opts0.outUntil);
   const base = { remainingHours, end: end.toISOString(), stretches: [], lines: [], notes: [], plannedHours: 0 };
   const parsed = parseDashHours(hours);
   if (parsed.error) return { ok: false, ...base, error: parsed.error };
-  const mode = normalizeDashOptions(options).mode;
+  const mode = opts0.mode;
   if (remainingHours < parsed.hours - 1 / 120) {
     const canCap = mode === "one" && remainingHours >= 0.5 - 1 / 120;
     if (!canCap) {
       const why =
         remainingHours < MIN_TAKE_HOURS
-          ? "Today's dash window ends at 11:59 PM, and there isn't time left for a dash."
-          : `Only ${formatRemaining(remainingHours)} left before 11:59 PM. That's not enough for ${formatHours(parsed.hours)} of dash time.`;
+          ? `Today's dash window ends at ${cutoff}, and there isn't time left for a dash.`
+          : `Only ${formatRemaining(remainingHours)} left before ${cutoff}. That's not enough for ${formatHours(parsed.hours)} of dash time.`;
       return { ok: false, ...base, error: why };
     }
   }

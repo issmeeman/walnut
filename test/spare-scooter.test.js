@@ -98,7 +98,8 @@ test("hrs swap uses Scooter 1 range on trip 1 and Scooter 2 range on trip 2", ()
     spareScooterId: "v40",
     batteryPct: 100,
     spareBatteryPct: 100,
-    phoneCharge: false,
+    breakPhoneMin: 45,
+    phonePct: 100,
   });
   assert.equal(mixed.split, true, mixed.summary);
   assert.equal(mixed.stretches[0].scooterId, "gt06");
@@ -115,7 +116,8 @@ test("hrs swap uses Scooter 1 range on trip 1 and Scooter 2 range on trip 2", ()
     spareScooterId: "navee",
     batteryPct: 100,
     spareBatteryPct: 100,
-    phoneCharge: false,
+    breakPhoneMin: 45,
+    phonePct: 100,
   });
   assert.equal(reverse.split, true, reverse.summary);
   assert.equal(reverse.stretches[0].scooterId, "v40");
@@ -139,7 +141,8 @@ test("Scooter 2 charges at its own fullChargeHours while waiting", () => {
     spareScooterId: "v40",
     batteryPct: 100,
     spareBatteryPct: 40,
-    phoneCharge: false,
+    breakPhoneMin: 45,
+    phonePct: 100,
   });
   const naveeSpare = planFromSlots(slots, 4, pace, start, {
     mode: "swap",
@@ -147,7 +150,8 @@ test("Scooter 2 charges at its own fullChargeHours while waiting", () => {
     spareScooterId: "navee",
     batteryPct: 100,
     spareBatteryPct: 40,
-    phoneCharge: false,
+    breakPhoneMin: 45,
+    phonePct: 100,
   });
   assert.equal(v40Spare.split, true, v40Spare.summary);
   assert.equal(naveeSpare.split, true, naveeSpare.summary);
@@ -205,12 +209,12 @@ test("$ Goal swap names each scooter and uses its real range", () => {
   }
 });
 
-test("2nd scooter picker is only in swap mode and the shell is v29", () => {
+test("2nd scooter picker is only in swap mode and the shell is v30", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(app, /spareScooterId/);
   assert.match(app, /Scooter 2/);
   assert.match(app, /opts.mode === "swap"/);
   assert.match(app, /\+ \$\{spare.shortName\}/);
-  assert.match(sw, /walnut-shell-v29/);
+  assert.match(sw, /walnut-shell-v30/);
 });

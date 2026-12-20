@@ -27,7 +27,12 @@ const NEUTRAL = {
   text: "Clear",
 };
 
+export function demandDow(dow, hour) {
+  return hour <= 1 ? (Number(dow) + 6) % 7 : dow;
+}
+
 export function baselinePoints(dow, hour) {
+  dow = demandDow(dow, hour);
   let v = SHAPE[hour] ?? 20;
   if (dow === 1) v *= hour >= 21 ? 0.78 : 0.9;
   if (dow === 2) v *= 0.94;
@@ -602,6 +607,7 @@ export function externalSignal(components) {
 }
 
 export function shapeTrust(dow, hour) {
+  dow = demandDow(dow, hour);
   if (hour >= 17 && hour <= 20) return dow === 5 || dow === 6 ? 0.9 : 0.78;
   if ((dow === 5 || dow === 6) && (hour >= 21 || hour < 2)) return 0.82;
   if (hour >= 2 && hour <= 5) return 0.88;

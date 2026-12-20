@@ -124,13 +124,25 @@ export function scheduledDates(now, days, start = "today", timeZone = TZ) {
   return Array.from({ length: count }, (_, i) => addDays(first, i));
 }
 
-export function dayBounds(now, isoDate, timeZone = TZ) {
+export function dayBounds(now, isoDate, timeZone = TZ, outUntil = "23:59") {
   const [y, m, d] = String(isoDate).split("-").map(Number);
   const six = zonedTimeToUtc(y, m, d, DASH_START_HOUR, 0, timeZone);
-  const end = zonedTimeToUtc(y, m, d, 23, 59, timeZone);
+  const noon = zonedTimeToUtc(y, m, d, 12, 0, timeZone);
+  const end = endOfDashDay(noon, timeZone, outUntil);
   const today = zonedParts(now, timeZone).isoDate === isoDate;
   const start = today && now.getTime() > six.getTime() ? now : six;
   return { start, end, today, six };
+}
+
+export function daysFromToday(now, isoDate) {
+  const origin = zonedParts(now).isoDate;
+  let n = 0;
+  let cur = origin;
+  while (cur < isoDate && n < 14) {
+    cur = addDays(cur, 1);
+    n += 1;
+  }
+  return n;
 }
 
 export function hoursForDate(plan, isoDate) {
@@ -272,12 +284,20 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
   let payHigh = 0;
   let anyLoose = false;
   const goalMode = prefs.unit === "goal";
+  const outUntil = options?.outUntil || "23:59";
 
-  for (const [index, isoDate] of dates.entries()) {
+  for (const isoDate of dates) {
     const hours = goalMode ? 0 : hoursForDate(prefs, isoDate);
     const goal = goalMode ? goalForDate(prefs, isoDate) : 0;
-    const bounds = dayBounds(origin, isoDate);
-    const looseness = forecastLooseness(index + 1);
+    const bounds = dayBounds(origin, isoDate, undefined, outUntil);
+    const offset = daysFromToday(origin, isoDate);
+    const looseness = forecastLooseness(offset + 1);
+    if (offset >= 7) {
+      looseness.id = "rough";
+      looseness.label = "Rough est.";
+      looseness.show = true;
+      looseness.extraPerHour = Math.max(looseness.extraPerHour, 4);
+    }
     if (looseness.show) anyLoose = true;
 
     if ((!goalMode && hours <= 0) || (goalMode && goal <= 0)) {
@@ -286,11 +306,11 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
     }
 
     if (bounds.start.getTime() >= bounds.end.getTime() - 10 * 60000) {
-      rows.push(emptyDay(isoDate, hours, looseness, "No dash hours left today."));
+      rows.push(emptyDay(isoDate, goalMode ? goal : hours, looseness, bounds.today ? "Too late today" : "Not enough time left today"));
       continue;
     }
 
-    const dayOptions = { ...(options || {}), today: bounds.today };
+    const dayOptions = { ...(options || {}), today: bounds.today, outUntil };
     if (!bounds.today) {
       dayOptions.batteryPct = 100;
       dayOptions.spareBatteryPct = 100;
@@ -326,7 +346,12 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
     const score = Math.round(goalMode ? plan.score : weightedScore(plan));
     const band = bandFor(score);
     const money = goalMode
-      ? { low: plan.earnedLow, high: plan.earnedHigh, label: `~$${plan.earnedLow}–$${plan.earnedHigh}` }
+      ? (() => {
+        const extra = looseness.extraPerHour * (plan.plannedHours || 0);
+        const low = Math.max(0, Math.round((plan.earnedLow || 0) - extra));
+        const high = Math.max(low, Math.round((plan.earnedHigh || 0) + extra));
+        return { low, high, label: `~$${low}–$${high}` };
+      })()
       : moneyFromPlan(plan, looseness.extraPerHour);
     const windows = goalMode
       ? (plan.stretches || []).map((stretch) => ({

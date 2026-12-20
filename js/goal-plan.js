@@ -4,6 +4,9 @@ import {
   PHONE_DASH_HOURS,
   departureBatteryPct,
   endOfDashDay,
+  phoneAfterBreakCharge,
+  phoneAfterDash,
+  phoneRuntimeHours,
   leftoverBatteryPct,
   milesPaceFromShifts,
   milesPerHour,
@@ -206,7 +209,18 @@ function growToGoal(slots, startIdx, goal, pace, batteryPct, scooter, maxHours, 
 
 function slotsAfter(slots, readyMs) {
   if (readyMs == null) return slots;
-  return slots.filter((slot) => slot.startMs >= readyMs - 1000);
+  const out = [];
+  for (const slot of slots) {
+    if (slot.endMs <= readyMs + 1000) continue;
+    if (slot.startMs >= readyMs - 1000) {
+      out.push(slot);
+      continue;
+    }
+    const hours = (slot.endMs - readyMs) / 3600000;
+    if (hours < 0.08) continue;
+    out.push({ ...slot, start: new Date(readyMs), startMs: readyMs, hours });
+  }
+  return out;
 }
 
 function betterWindow(a, b) {
@@ -228,13 +242,13 @@ function betterWindow(a, b) {
 function bestOneTrip(slots, goal, pace, opts, now, maxHours) {
   const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
   const phoneWait = phoneChargeMinutes(opts.phonePct);
+  const readySlots = origin != null && phoneWait > 0 ? slotsAfter(slots, origin + phoneWait * 60_000) : slots;
   let best = null;
-  for (let i = 0; i < slots.length; i++) {
-    const startMs = slots[i].startMs;
-    if (origin != null && startMs + 1000 < origin + phoneWait * 60_000) continue;
+  for (let i = 0; i < readySlots.length; i++) {
+    const startMs = readySlots[i].startMs;
     const waitHours = origin != null ? Math.max(0, (startMs - origin) / 3600000) : 0;
     const depPct = departureBatteryPct(opts.batteryPct, waitHours, opts.scooter.fullChargeHours);
-    const win = growToGoal(slots, i, goal, pace, depPct, opts.scooter, maxHours);
+    const win = growToGoal(readySlots, i, goal, pace, depPct, opts.scooter, maxHours);
     if (!win) continue;
     win.departurePct = depPct;
     win.waitHours = waitHours;
@@ -246,18 +260,18 @@ function bestOneTrip(slots, goal, pace, opts, now, maxHours) {
 function bestSplit(slots, goal, pace, opts, now) {
   const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
   const phoneWait = phoneChargeMinutes(opts.phonePct);
+  const readySlots = origin != null && phoneWait > 0 ? slotsAfter(slots, origin + phoneWait * 60_000) : slots;
   const leg2Scooter = opts.mode === "swap" ? opts.spareScooter : opts.scooter;
   const leg2StartPct = opts.mode === "swap" ? opts.spareBatteryPct : 100;
   let best = null;
-  for (let i = 0; i < slots.length; i++) {
-    const startMs = slots[i].startMs;
-    if (origin != null && startMs + 1000 < origin + phoneWait * 60_000) continue;
+  for (let i = 0; i < readySlots.length; i++) {
+    const startMs = readySlots[i].startMs;
     const waitHours = origin != null ? Math.max(0, (startMs - origin) / 3600000) : 0;
     const depPct = departureBatteryPct(opts.batteryPct, waitHours, opts.scooter.fullChargeHours);
-    const firstMax = takeFrom(slots, i, PHONE_DASH_HOURS, pace, depPct, opts.scooter);
+    const firstMax = takeFrom(readySlots, i, opts.phoneDashHours, pace, depPct, opts.scooter);
     if (!firstMax) continue;
     for (let h1 = GOAL_STEP_HOURS; h1 <= firstMax.hours + 1e-9; h1 = Math.round((h1 + GOAL_STEP_HOURS) * 100) / 100) {
-      const leg1 = growToGoal(slots, i, 1e9, pace, depPct, opts.scooter, h1);
+      const leg1 = growToGoal(readySlots, i, 1e9, pace, depPct, opts.scooter, h1);
       if (!leg1 || leg1.hours < h1 - 0.02) continue;
       if (leg1.earned >= goal - 0.05) {
         best = betterWindow(best, { ...leg1, split: false, departurePct: depPct });
@@ -268,9 +282,18 @@ function bestSplit(slots, goal, pace, opts, now) {
       const later = slotsAfter(slots, leg1.endMs + turnaround.minutes * 60_000);
       if (!later.length) continue;
       const need = Math.max(0, goal - leg1.earned);
-      const laterWait = origin != null ? Math.max(0, (later[0].startMs - origin) / 3600000) : 0;
-      const leg2Pct = departureBatteryPct(leg2StartPct, laterWait, leg2Scooter.fullChargeHours);
-      const leg2 = growToGoal(later, 0, need, pace, leg2Pct, leg2Scooter, PHONE_DASH_HOURS);
+      const phoneLeg2 = phoneRuntimeHours(phoneAfterBreakCharge(phoneAfterDash(opts.phonePct, leg1.hours), opts.breakPhoneMin));
+      let leg2 = null;
+      for (let j = 0; j < later.length; j++) {
+        if (later[j].safetyLevel === "stop" || later[j].safetyLevel === "poor" || later[j].rideable === false) continue;
+        const laterWait = origin != null ? Math.max(0, (later[j].startMs - origin) / 3600000) : 0;
+        const leg2Pct = departureBatteryPct(leg2StartPct, laterWait, leg2Scooter.fullChargeHours);
+        const cand2 = growToGoal(later, j, need, pace, leg2Pct, leg2Scooter, phoneLeg2);
+        if (!cand2) continue;
+        if (!leg2 || (cand2.reached && !leg2.reached) || (cand2.reached === leg2.reached && cand2.earned > leg2.earned + 0.4) || (Math.abs(cand2.earned - leg2.earned) <= 0.4 && cand2.hours < leg2.hours)) {
+          leg2 = cand2;
+        }
+      }
       if (!leg2) continue;
       const hours = leg1.hours + leg2.hours;
       const earned = leg1.earned + leg2.earned;
@@ -356,7 +379,9 @@ function describeGoal(win, slots, goal, opts, now, pace) {
       tag: "CHARGE FIRST",
       duration: `${Math.max(0, Math.round((win.startMs - now.getTime()) / 60000))}m`,
       when: spanPhrase(now.getTime(), win.startMs),
-      chips: [`${opts.batteryPct}% → ${win.departurePct ?? opts.batteryPct}%`],
+      chips: opts.batteryPct < 100
+        ? [`${opts.batteryPct}% → ${win.departurePct ?? opts.batteryPct}%`, ...(opts.phonePct < 100 ? [`Phone ${opts.phonePct}% → 100%`] : [])]
+        : [`Phone ${opts.phonePct}% → 100%`],
       text: `Charge first · ${spanPhrase(now.getTime(), win.startMs)}`,
     });
   }
@@ -376,7 +401,7 @@ function describeGoal(win, slots, goal, opts, now, pace) {
     });
   });
   if (win.split) {
-    lines.splice(lines.findIndex((line) => line.tag === "LEG 2"), 0, {
+    lines.splice(lines.findIndex((line) => String(line.tag || "").startsWith("LEG 2")), 0, {
       kind: "turnaround",
       tag: "HOME BREAK",
       when: spanPhrase(win.leg1.endMs, win.leg2.startMs),
@@ -429,7 +454,8 @@ function describeGoal(win, slots, goal, opts, now, pace) {
 
 export function recommendGoal({ now, goal, ctx, shifts, options, start = null, end = null } = {}) {
   const parsed = parseGoalDollars(goal);
-  const dayEnd = end || endOfDashDay(now);
+  const optsPreview = normalizeDashOptions(options);
+  const dayEnd = end || endOfDashDay(now, undefined, optsPreview.outUntil);
   const origin = start || now;
   const base = { remainingHours: Math.max(0, (dayEnd.getTime() - origin.getTime()) / 3600000), end: dayEnd.toISOString(), stretches: [], lines: [], notes: [], plannedHours: 0, goal: true };
   if (parsed.error) return { ok: false, ...base, error: parsed.error };
@@ -441,26 +467,23 @@ export function recommendGoal({ now, goal, ctx, shifts, options, start = null, e
   const slots = buildQuarterSlots(origin, dayEnd, { ...(ctx || {}), now });
   if (!slots.length) return { ok: false, ...base, error: "No rideable quarter-hours left before 11:59 PM." };
 
-  const maxOne = opts.mode === "one" ? 12 : PHONE_DASH_HOURS;
+  const maxOne = opts.phoneDashHours;
   let win = bestOneTrip(slots, parsed.dollars, pace, opts, start ? null : now, maxOne);
   if ((!win || !win.reached) && opts.mode !== "one") {
     const split = bestSplit(slots, parsed.dollars, pace, opts, start ? null : now);
     win = betterWindow(win, split);
   }
-  if ((!win || !win.reached) && opts.mode === "one") {
+  if (!win) return { ok: false, ...base, error: "No rideable window left before the Out until cutoff." };
+  const plan = describeGoal(win, slots, parsed.dollars, opts, start ? null : now, pace);
+  if (opts.mode === "one" && !plan.reached) {
     const split = bestSplit(slots, parsed.dollars, pace, { ...opts, mode: "swap", spareBatteryPct: opts.spareBatteryPct ?? 100 }, start ? null : now);
     if (split?.reached) {
-      const plan = describeGoal(split, slots, parsed.dollars, { ...opts, mode: "swap" }, start ? null : now, pace);
-      plan.cap = `Switch to 2nd scooter for $${parsed.dollars}`;
+      plan.cap = `Switch to 2nd scooter or Recharge same for $${parsed.dollars}`;
       plan.lines.push({ kind: "need", tag: "TO DO", text: plan.cap, detail: plan.cap, reason: plan.cap });
-      plan.reached = false;
       plan.needsSwap = true;
-      return { ...base, ...plan, ok: true };
     }
-    win = betterWindow(win, split);
   }
-  if (!win) return { ok: false, ...base, error: "No rideable window left before 11:59 PM." };
-  return { ...base, ...describeGoal(win, slots, parsed.dollars, opts, start ? null : now, pace) };
+  return { ...base, ...plan };
 }
 
 export function integratedEarn(plan) {

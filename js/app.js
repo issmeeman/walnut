@@ -5,7 +5,7 @@ import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.js";
-import { chargeReadout, clampBatteryPct, clampBreakMin, phoneReadout, recommendDash } from "./recommend.js";
+import { OUT_UNTIL_CHOICES, chargeReadout, clampBatteryPct, clampBreakMin, outUntilLabel, phoneReadout, recommendDash } from "./recommend.js";
 import { loadDashGoalPrefs, parseGoalDollars, recommendGoal, saveDashGoalPrefs } from "./goal-plan.js";
 import { dayLabel, goalForDate, hoursForDate, loadWeekPlan, parseWeekHours, planWeek, saveWeekPlan, scheduledDates } from "./week-plan.js";
 import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine, spareScooterIdFor } from "./scooters.js";
@@ -224,7 +224,7 @@ function recompute() {
   if (packed) state.clock = packed.clock;
   const ctx = packed ? packed.ctx : currentContext();
   if (packed) state.learning = ctx.learning;
-  state.outlook = buildOutlook(state.clock, ctx, 24 * 7);
+  state.outlook = buildOutlook(state.clock, ctx, 24 * 7 + 4);
   state.outlook.current.confidence = state.outlook.hours[0].confidence;
   if (state.dashAsked) {
     state.dashPlan = state.dashUnit === "goal"
@@ -419,6 +419,8 @@ function dashOptions() {
     breakPhoneMin: clampBreakMin(settings.breakPhoneMin, 45),
     batteryPct: clampBatteryPct(settings.batteryPct, 100),
     spareBatteryPct: clampBatteryPct(settings.spareBatteryPct, 100),
+    rangeOverrides: settings.rangeOverrides || {},
+    outUntil: settings.outUntil || "23:59",
   };
 }
 
@@ -438,8 +440,9 @@ function setupSummary(opts) {
   const scooter = scooterById(opts.scooterId);
   const spare = scooterById(opts.spareScooterId);
   const phone = opts.phonePct >= 100 ? "Full" : `${opts.phonePct}%`;
-  if (opts.mode === "swap") return `⚡ ${scooter.shortName} ${opts.batteryPct}% + ${spare.shortName} ${opts.spareBatteryPct}% · 📱 Phone ${phone}`;
-  return `⚡ ${scooter.shortName} ${opts.batteryPct}% · 📱 Phone ${phone}`;
+  const till = opts.outUntil && opts.outUntil !== "23:59" ? ` · Till ${outUntilLabel(opts.outUntil)}` : "";
+  if (opts.mode === "swap") return `⚡ ${scooter.shortName} ${opts.batteryPct}% + ${spare.shortName} ${opts.spareBatteryPct}% · 📱 Phone ${phone}${till}`;
+  return `⚡ ${scooter.shortName} ${opts.batteryPct}% · 📱 Phone ${phone}${till}`;
 }
 
 function persistDashPrefs() {
@@ -500,6 +503,11 @@ function dashHtml() {
         ${batteryRow("spareBatteryPct", "Scooter 2", opts.spareBatteryPct, scooterById(opts.spareScooterId))}` : ""}
       ${phoneRow(opts.phonePct)}
       ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
+      <label class="dash-scooter-pick">Out until
+        <select data-setting="outUntil">
+          ${OUT_UNTIL_CHOICES.map((row) => `<option value="${esc(row.id)}"${(opts.outUntil || "23:59") === row.id ? " selected" : ""}>${esc(row.label)}</option>`).join("")}
+        </select>
+      </label>
     </div>
     ${body}
     <div class="dash-foot">
@@ -2341,6 +2349,7 @@ function bind() {
       if (n >= 5 && n <= 60) {
         state.log.settings = { ...state.log.settings, ...saveRangeOverride(state.log.settings, n) };
         saveLog(state.log);
+        state.weekResult = null;
         recompute();
         renderScooter();
       }
@@ -2349,6 +2358,7 @@ function bind() {
       state.log.settings = { ...state.log.settings, ...applyScooterChoice(state.log.settings, t.value) };
       if (!state.log.settings.spareScooterId) state.log.settings.spareScooterId = spareScooterIdFor(state.log.settings);
       saveLog(state.log);
+      state.weekResult = null;
       recompute();
       renderScooter();
       renderNow();
@@ -2356,6 +2366,14 @@ function bind() {
     if (t.dataset.setting === "spareScooterId") {
       state.log.settings.spareScooterId = scooterById(t.value).id;
       saveLog(state.log);
+      state.weekResult = null;
+      if (state.dashAsked) recompute();
+      else renderNow();
+    }
+    if (t.dataset.setting === "outUntil") {
+      state.log.settings.outUntil = t.value;
+      saveLog(state.log);
+      state.weekResult = null;
       if (state.dashAsked) recompute();
       else renderNow();
     }
@@ -2536,8 +2554,11 @@ async function boot() {
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
+    if (!demo) state.clock = new Date();
+    state.weekResult = null;
     if (state.outlook) setBadge(state.outlook.current.score);
     requestAppUpdate(state.registration).catch(() => {});
+    if (state.outlook) recompute();
   });
   setInterval(() => {
     state.clock = new Date();

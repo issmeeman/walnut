@@ -256,9 +256,9 @@ test("break phone minutes change the home turnaround", () => {
   const start = at(2026, 12, 18, 12, 0);
   const slots = halfHours(start, 24, 80);
   const pace = { measured: true, mph: 8, n: 6, note: "measured" };
-  const full = planFromSlots(slots, 4, pace, start, { mode: "swap", breakPhoneMin: 45, phonePct: 100 });
-  const half = planFromSlots(slots, 4, pace, start, { mode: "swap", breakPhoneMin: 20, phonePct: 100 });
-  const none = planFromSlots(slots, 4, pace, start, { mode: "swap", breakPhoneMin: 0, phonePct: 100 });
+  const full = planFromSlots(slots, 3, pace, start, { mode: "swap", breakPhoneMin: 45, phonePct: 100 });
+  const half = planFromSlots(slots, 3, pace, start, { mode: "swap", breakPhoneMin: 20, phonePct: 100 });
+  const none = planFromSlots(slots, 3, pace, start, { mode: "swap", breakPhoneMin: 0, phonePct: 100 });
   assert.equal(full.turnaround.neededMinutes, 55);
   assert.equal(half.turnaround.neededMinutes, 30);
   assert.equal(none.turnaround.neededMinutes, 10);
@@ -487,7 +487,7 @@ test("the dash day ends at 11:59 PM Eastern", () => {
 
   const over = recommendDash({ now: at(2026, 12, 15, 23, 59), hours: "0.5", ctx: ctxAt(at(2026, 12, 15, 23, 59)), shifts: [] });
   assert.equal(over.ok, false);
-  assert.match(over.error, /11:59 PM/);
+  assert.match(over.error, /Midnight|11:59 PM/);
 });
 
 test("invalid hours are rejected", () => {

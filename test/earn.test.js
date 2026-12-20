@@ -17,9 +17,9 @@ import {
 import { INSIGHTS } from "../js/insights-data.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
-test("the built-in history is 100 dashes, Oct 12 to Dec 13", () => {
-  assert.equal(historyCount(), 100);
-  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-13" });
+test("the built-in history is 106 dashes, Oct 12 to Dec 20", () => {
+  assert.equal(historyCount(), 106);
+  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-20" });
   const sunday = estimatePay(0, 8 * 60 + 59);
   assert.ok(sunday.dates.includes("2026-12-13"));
   const combined = ((23 + 32.9) / (104 + 86)) * 60;
@@ -132,7 +132,7 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v29/);
+  assert.match(sw, /walnut-shell-v30/);
   assert.match(sw, /js\/earn\.js/);
 });
 

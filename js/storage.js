@@ -33,6 +33,7 @@ export function defaultLog() {
       breakPhoneMin: 45,
       batteryPct: 100,
       spareBatteryPct: 100,
+      outUntil: "23:59",
       alerts: { ...DEFAULT_PREFS },
       dryDismissed: null,
     },
@@ -93,6 +94,9 @@ export function loadLog() {
           scooterId: parsed.settings?.scooterId || "gt06",
           spareScooterId: parsed.settings?.spareScooterId,
         }),
+        outUntil: ["21:00", "22:00", "23:00", "23:59", "01:00", "02:00", "03:00"].includes(parsed.settings?.outUntil)
+          ? parsed.settings.outUntil
+          : "23:59",
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },
         dryDismissed: parsed.settings?.dryDismissed || null,
       },
