@@ -481,7 +481,7 @@ function dashPlanHtml(plan) {
     }
     if (line.kind === "turnaround" || line.kind === "charge") {
       const chips = (line.chips || []).map((chip) => `<span>${esc(chip)}</span>`).join("");
-      return `<li class="charge">
+      return `<li class="charge${line.tag === "CHARGE FIRST" ? " charge-first" : ""}">
         <div class="dash-card-top">
           <span class="dash-tag home">${esc(line.tag || "HOME BREAK")}</span>
           ${line.duration ? `<span class="dash-dur">${esc(line.duration)}</span>` : ""}
@@ -490,15 +490,22 @@ function dashPlanHtml(plan) {
         ${chips ? `<div class="dash-chips">${chips}</div>` : line.detail ? `<span class="when">${esc(line.detail)}</span>` : ""}
       </li>`;
     }
+    if (line.kind === "need") {
+      return `<li class="need">
+        <div class="dash-card-top"><span class="dash-tag need">${esc(line.tag || "TO DO")}</span></div>
+        <b class="dash-when">${esc(line.text)}</b>
+        ${line.detail ? `<span class="when">${esc(line.detail)}</span>` : ""}
+      </li>`;
+    }
     if (line.kind === "skip" || line.kind === "empty") {
       return `<li class="skip"><b>${esc(line.text)}</b>${line.reason ? `<span class="when">${esc(line.reason)}</span>` : ""}</li>`;
     }
     return "";
   }).join("");
   const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
-  const notes = (plan.notes || []).map((note) => `<p class="dash-note">${esc(note)}</p>`).join("");
-  const assumptions = notes
-    ? `<details class="fold dash-notes"${state.dashNotesOpen ? " open" : ""}><summary>Assumptions</summary>${notes}</details>`
+  const rows = (plan.assumptions || []).map((row) => `<div class="dash-assume"><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join("");
+  const assumptions = rows
+    ? `<details class="fold dash-notes"${state.dashNotesOpen ? " open" : ""}><summary>Assumptions</summary>${rows}</details>`
     : "";
   return `${summary}${list}${assumptions}`;
 }

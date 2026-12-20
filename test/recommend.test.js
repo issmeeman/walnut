@@ -174,6 +174,62 @@ test("the hours budget is spent on the highest scores and not past the ask", () 
   assert.ok(stretchMiles(plan).every((m) => m <= 20.2));
 });
 
+test("each scooter has its own safe mild range", () => {
+  assert.equal(scooterById("gt06").safeMildMi, 20);
+  assert.equal(scooterById("navee").safeMildMi, 18);
+  assert.equal(scooterById("v40").safeMildMi, 11);
+  assert.equal(safeMilesFor(1, scooterById("v40")), 11);
+  assert.ok(safeMilesFor(0.87, scooterById("v40")) < 11);
+  assert.equal(usableMilesFor(0.87, 50, scooterById("v40")) < 5, true);
+});
+
+test("waiting for a later window counts as charging time", () => {
+  const start = at(2026, 12, 18, 14, 58);
+  const slots = [
+    ...halfHours(start, 4, 34),
+    ...halfHours(new Date(start.getTime() + 4 * 3600000), 8, 72),
+  ];
+  const plan = planFromSlots(slots, 1.5, { measured: true, mph: 4, n: 6, note: "measured" }, start, {
+    mode: "one",
+    scooterId: "navee",
+    batteryPct: 60,
+    phonePct: 100,
+  });
+  assert.equal(plan.split, false);
+  assert.ok(Date.parse(plan.stretches[0].start) > start.getTime() + 30 * 60000, plan.stretches[0].start);
+  assert.equal(plan.departurePct, 100);
+  const charge = plan.lines.find((line) => line.tag === "CHARGE FIRST");
+  assert.ok(charge, "missing charge first");
+  assert.match(charge.chips.join(" "), /60% → 100%/);
+  assert.doesNotMatch(plan.notes.join(" "), /starts at 60%/);
+});
+
+test("late V40 ask shows a short go-now and the charge needed for the full trip", () => {
+  const start = at(2026, 12, 18, 21, 0);
+  const end = at(2026, 12, 18, 23, 59);
+  const slots = [];
+  for (let t = start.getTime(); t < end.getTime() - 10 * 60000; t += 30 * 60000) {
+    slots.push(slot(new Date(t), 0.5, 70, { rangeFactor: 0.87 }));
+  }
+  const plan = planFromSlots(slots, 2, { measured: true, mph: 4, n: 6, note: "measured" }, start, {
+    mode: "one",
+    scooterId: "v40",
+    batteryPct: 50,
+    phonePct: 100,
+  });
+  assert.equal(plan.split, false);
+  const trip = plan.lines.find((line) => line.kind === "go");
+  assert.equal(trip.tag, "GO NOW · SHORT");
+  assert.match(trip.chips.join(" "), /orders/);
+  assert.match(trip.chips.join(" "), /\$/);
+  const need = plan.lines.find((line) => line.kind === "need");
+  assert.ok(need, "missing full-trip callout");
+  assert.match(`${need.text} ${need.detail}`, /Needs ≥|2nd scooter|charge|11:59|past/i);
+  assert.ok(plan.assumptions.length >= 4);
+  assert.ok(plan.assumptions.every((row) => row.label && row.value && row.value.length < 80));
+  assert.ok(plan.assumptions.every((row) => !/[.!?].+[.!?]/.test(row.value)));
+});
+
 test("partial phone battery waits in parallel with a scooter charge", () => {
   assert.equal(phoneChargeMinutes(100), 0);
   assert.equal(phoneChargeMinutes(50), 23);
@@ -185,7 +241,7 @@ test("partial phone battery waits in parallel with a scooter charge", () => {
   const phoneOnly = planFromSlots(slots, 1.5, pace, start, { mode: "one", batteryPct: 100, phonePct: 50 });
   const phoneWait = Date.parse(phoneOnly.stretches[0].start) - start.getTime();
   assert.ok(phoneWait >= 22 * 60000 && phoneWait <= 35 * 60000, `phone wait ${phoneWait}`);
-  assert.match(`${phoneOnly.summary} ${(phoneOnly.lines[0].chips || []).join(" ")}`, /Phone 23m first/);
+  assert.match(`${phoneOnly.summary} ${phoneOnly.lines.map((line) => (line.chips || []).join(" ")).join(" ")}`, /Phone 50% → 100%/);
   const both = planFromSlots(slots, 2, { measured: true, mph: 8, n: 6, note: "measured" }, start, {
     mode: "one",
     scooterId: "gt06",
@@ -233,8 +289,9 @@ test("1 trip waits to charge when the current battery cannot cover the ask", () 
   assert.equal(plan.split, false);
   assert.equal(plan.stretches.length, 1);
   assert.ok(Date.parse(plan.stretches[0].start) > start.getTime() + 20 * 60000, plan.stretches[0].start);
-  const chip = (plan.lines.find((line) => line.kind === "go").chips || []).join(" ");
-  assert.match(`${plan.summary} ${chip}`, /Charge .+ first/);
+  const charge = plan.lines.find((line) => line.tag === "CHARGE FIRST");
+  assert.ok(charge, "missing charge first");
+  assert.match(`${plan.summary} ${(charge.chips || []).join(" ")}`, /Charge first|20% →/);
 });
 
 test("1 trip caps to the battery when charging cannot finish in time", () => {
@@ -253,7 +310,7 @@ test("1 trip caps to the battery when charging cannot finish in time", () => {
   assert.ok(plan.plannedHours < 3.6, `planned ${plan.plannedHours}`);
   assert.ok(plan.plannedHours >= 0.5, `planned ${plan.plannedHours}`);
   const text = `${plan.summary} ${(plan.lines.find((line) => line.kind === "go")?.chips || []).join(" ")}`;
-  assert.match(text, /Battery cap|Switch to 2nd scooter/);
+  assert.match(`${text} ${plan.lines.map((line) => line.tag || "").join(" ")}`, /capped|GO NOW · SHORT|TO DO FULL/);
 });
 
 test("a short dash stays one leg when range and phone both cover it", () => {
@@ -267,7 +324,7 @@ test("a short dash stays one leg when range and phone both cover it", () => {
   assert.equal(plan.lines.filter((line) => line.kind === "go").length, 1);
   assert.equal(plan.lines.some((line) => line.kind === "turnaround" || line.kind === "charge"), false);
   assert.ok(plan.stretches[0].miles + COMMUTE_ROUND_TRIP_MI <= plan.stretches[0].safeMiles + 0.15);
-  assert.match(plan.notes.join(" "), /1 mile/);
+  assert.match(plan.notes.join(" "), /1\.0 mi/);
 });
 
 test("four hours with a second scooter splits around phone charge and stairs", () => {
@@ -314,7 +371,7 @@ test("recharging the same scooter splits the day around a full charge", () => {
   assert.ok(need < scooterById("gt06").fullChargeHours + STAIRS_TURNAROUND_MIN / 60 || leftover <= 5);
   const turnaround = plan.lines.find((line) => line.kind === "turnaround");
   assert.match(`${turnaround.text} ${turnaround.reason}`, /Recharge GT06/);
-  assert.match(plan.notes.join(" "), /6\.5|6 to 7/);
+  assert.match(plan.notes.join(" "), /GT06|6\.5/);
   assert.ok(plan.clockHours > 4 + 3, `clock ${plan.clockHours}`);
 });
 
@@ -351,7 +408,7 @@ test("cold weather shortens each battery and still splits a long dash", () => {
     assert.ok(stretch.miles <= 9.2, `miles ${stretch.miles}`);
     assert.ok(stretch.safeMiles <= 10.1);
   }
-  assert.match(plan.notes.join(" "), /cuts the safe range/i);
+  assert.match(plan.notes.join(" "), /Cold or wind|mi today/);
 });
 
 test("a stop during a hot hour is skipped and the reason is named", () => {
@@ -386,7 +443,7 @@ test("thin ratings are called out", () => {
   const slots = halfHours(start, 8, 80).map((s) => ({ ...s, unconfirmed: true }));
   const plan = planFromSlots(slots, 2, { measured: false, mph: null, n: 0, note: "No saved dash includes miles." });
   assert.equal(plan.thin, true);
-  assert.match(plan.notes.join(" "), /Thin read/);
+  assert.match(plan.notes.join(" "), /Thin/);
 });
 
 test("the dash day ends at 11:59 PM Eastern", () => {
@@ -455,7 +512,7 @@ test("a real Friday plan stays inside today and prefers later hours", () => {
   }
   const open = zonedParts(new Date(plan.stretches[0].start)).hour;
   assert.ok(open >= 16, `opened at ${open}`);
-  assert.match(plan.notes.join(" "), /not a measured pace/);
+  assert.match(plan.notes.join(" "), /estimated, not odometer/);
   assert.match(plan.summary, /1 trip · 2 hr|1 leg · 2 hr dashing|2 legs/);
 });
 
@@ -542,7 +599,7 @@ test("the window score matches the Now hours, including a Tuesday morning", () =
   assert.equal(outlook.hours[0].score, outlook.current.score);
   if (outlook.current.score < 35) {
     assert.ok(start > now.getTime() + 30 * 60000, "started during a sit-this-one-out hour");
-    assert.match(plan.notes.join(" "), /sit this one out/i);
+    assert.match(plan.notes.join(" "), /Sit it out/i);
   }
 });
 

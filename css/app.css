@@ -844,6 +844,39 @@ input, select {
   background: rgba(36, 26, 12, 0.62);
   border-left: 3px solid #e2c27a;
 }
+.dash-plan li.need {
+  background: rgba(18, 42, 32, 0.72);
+  border-left: 3px solid #9ee0b8;
+}
+.dash-tag.need {
+  background: rgba(60, 190, 134, 0.28);
+  color: #c8f5dc;
+}
+.dash-chips span.pay,
+.dash-chips span:nth-child(4) {
+  color: #c8f5dc;
+}
+.dash-assume {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dash-assume span {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.72rem;
+  font-weight: 740;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  flex: 0 0 auto;
+}
+.dash-assume b {
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-align: right;
+}
 .dash-plan li.skip,
 .dash-plan li.empty {
   background: rgba(40, 16, 18, 0.5);
