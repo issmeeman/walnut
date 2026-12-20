@@ -6,7 +6,9 @@ import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.js";
 import { chargeReadout, clampBatteryPct, clampBreakMin, phoneReadout, recommendDash } from "./recommend.js";
-import { SCOOTERS, scooterById } from "./scooters.js";
+import { loadDashGoalPrefs, parseGoalDollars, recommendGoal, saveDashGoalPrefs } from "./goal-plan.js";
+import { dayLabel, goalForDate, hoursForDate, loadWeekPlan, parseWeekHours, planWeek, saveWeekPlan, scheduledDates } from "./week-plan.js";
+import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine } from "./scooters.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
@@ -56,11 +58,17 @@ const state = {
   registration: null,
   heldScore: false,
   bootFailed: false,
-  dashHours: "",
+  dashHours: loadDashGoalPrefs().hours,
+  dashGoal: loadDashGoalPrefs().goal,
+  dashUnit: loadDashGoalPrefs().unit,
   dashAsked: false,
   dashPlan: null,
   dashNotesOpen: false,
   dashSetupOpen: true,
+  weekOpen: false,
+  week: loadWeekPlan(),
+  weekResult: null,
+  weekError: "",
 };
 
 const THEME = {
@@ -156,7 +164,7 @@ function baseContext(now, weatherHours, extra = {}) {
     shiftsN: state.log.shifts.length,
     weatherLive: demo ? true : Boolean(state.weather?.live) && !state.usingSnapshotWeather,
     snapshotStale: demo ? false : snapshotStale(),
-    usualRangeMi: Number(state.log.settings.usualRangeMi) || 18,
+    usualRangeMi: mildRangeFor(state.log.settings),
     cvsLogs: state.log.cvs || [],
     weatherHours,
   };
@@ -184,7 +192,7 @@ function learningFrom(weatherHours) {
     alerts: state.weather?.alerts || state.snapshot?.alerts || [],
     aqi: state.weather?.aqi ?? state.snapshot?.aqi ?? null,
     learning: EMPTY_LEARNING,
-    usualRangeMi: Number(state.log.settings?.usualRangeMi) || 18,
+    usualRangeMi: mildRangeFor(state.log.settings || {}),
     weatherHours,
   };
   const builtins = SEED_OBSERVATIONS.map((seed) => {
@@ -219,13 +227,21 @@ function recompute() {
   state.outlook = buildOutlook(state.clock, ctx, 24 * 7);
   state.outlook.current.confidence = state.outlook.hours[0].confidence;
   if (state.dashAsked) {
-    state.dashPlan = recommendDash({
-      now: state.clock,
-      hours: state.dashHours,
-      ctx,
-      shifts: state.log.shifts,
-      options: dashOptions(),
-    });
+    state.dashPlan = state.dashUnit === "goal"
+      ? recommendGoal({
+        now: state.clock,
+        goal: state.dashGoal,
+        ctx,
+        shifts: state.log.shifts,
+        options: dashOptions(),
+      })
+      : recommendDash({
+        now: state.clock,
+        hours: state.dashHours,
+        ctx,
+        shifts: state.log.shifts,
+        options: dashOptions(),
+      });
   }
   paint();
   if (!demo) {
@@ -259,7 +275,7 @@ function paint() {
     }
     state.lastVisual = cur.visual;
   }
-  const typing = document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+  const typing = document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
   const active = typing ? document.activeElement.closest("[data-view-root]")?.dataset.viewRoot : null;
   renderNow();
   if (dashTyping) {
@@ -277,6 +293,7 @@ function paint() {
   if (active !== "log") renderLog();
   showView();
   renderStatus();
+  if (state.weekOpen && state.week.built && !state.weekResult) buildWeekSchedule();
   const ring = document.querySelector(".value");
   if (ring && cur) {
     ring.style.strokeDasharray = `${C}`;
@@ -423,8 +440,13 @@ function setupSummary(opts) {
   return `⚡ ${scooter.shortName} ${opts.batteryPct}%${spare} · 📱 Phone ${phone}`;
 }
 
+function persistDashPrefs() {
+  saveDashGoalPrefs({ unit: state.dashUnit, hours: state.dashHours, goal: state.dashGoal });
+}
+
 function dashHtml() {
-  const value = state.dashHours ?? "";
+  const goalMode = state.dashUnit === "goal";
+  const value = goalMode ? (state.dashGoal ?? "") : (state.dashHours ?? "");
   const plan = state.dashPlan;
   const opts = dashOptions();
   const open = setupOpen(plan);
@@ -440,7 +462,13 @@ function dashHtml() {
       ${details}
     </div>
     <form class="dash-form" id="dash-form">
-      <input id="dash-hours" type="number" inputmode="decimal" min="0.5" step="0.5" placeholder="Hours" aria-label="Hours before 11:59 PM" enterkeyhint="go" autocomplete="off" value="${esc(value)}">
+      <div class="dash-ask">
+        <input id="dash-hours" type="number" inputmode="decimal" min="${goalMode ? "10" : "0.5"}" step="${goalMode ? "1" : "0.5"}" placeholder="${goalMode ? "$100" : "Hours"}" aria-label="${goalMode ? "Dollar goal" : "Hours before 11:59 PM"}" enterkeyhint="go" autocomplete="off" value="${esc(value)}">
+        <div class="dash-unit" role="group" aria-label="Plan by hours or dollars">
+          <button type="button" class="dash-unit-btn${goalMode ? "" : " on"}" data-action="dash-unit" data-unit="hrs" aria-pressed="${goalMode ? "false" : "true"}">hrs</button>
+          <button type="button" class="dash-unit-btn${goalMode ? " on" : ""}" data-action="dash-unit" data-unit="goal" aria-pressed="${goalMode ? "true" : "false"}">$</button>
+        </div>
+      </div>
       <button class="primary dash-go" type="submit">Plan it</button>
     </form>
     <div class="dash-modes" role="group" aria-label="Dash mode">
@@ -467,6 +495,9 @@ function dashHtml() {
       ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
     </div>
     ${body}
+    <div class="dash-foot">
+      <button type="button" class="week-link" data-action="week-open">Week plan ›</button>
+    </div>
   </section>`;
 }
 
@@ -525,6 +556,9 @@ function chargeSpan(line) {
 
 function dashPlanHtml(plan) {
   const summary = plan.summary ? `<p class="dash-summary">${esc(plan.summary)}</p>` : "";
+  const goalBits = plan.goal
+    ? `<p class="dash-goalchip">${esc(plan.goalChip || "")}</p>${plan.cap ? `<p class="dash-goalcap">${esc(plan.cap)}</p>` : ""}`
+    : "";
   const items = (plan.lines || []).map((line) => {
     if (line.kind === "go") {
       const pay = payChip(line);
@@ -580,7 +614,186 @@ function dashPlanHtml(plan) {
   const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
   const rows = (plan.assumptions || []).map((row) => `<div class="dash-assume"><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join("");
   const assumptions = rows && state.dashNotesOpen ? `<div class="dash-notes">${rows}</div>` : "";
-  return `${summary}${list}${assumptions}`;
+  return `${summary}${goalBits}${list}${assumptions}`;
+}
+
+function persistWeek(patch = {}) {
+  state.week = saveWeekPlan({ ...state.week, ...patch });
+  return state.week;
+}
+
+function weekDates() {
+  return scheduledDates(state.clock, state.week.days, state.week.start);
+}
+
+function seedCustomHours() {
+  const dates = weekDates();
+  const dayHours = { ...state.week.dayHours };
+  const dayGoals = { ...state.week.dayGoals };
+  for (const iso of dates) {
+    if (dayHours[iso] == null) dayHours[iso] = state.week.sameHours;
+    if (dayGoals[iso] == null) dayGoals[iso] = state.week.sameGoal;
+  }
+  persistWeek({ dayHours, dayGoals });
+}
+
+function weekContext() {
+  if (demo) return demoContext().ctx;
+  return currentContext();
+}
+
+function buildWeekSchedule() {
+  const prefs = persistWeek();
+  if (prefs.unit === "goal") {
+    if (prefs.hoursMode === "same") {
+      const parsed = parseGoalDollars(prefs.sameGoal);
+      if (parsed.error) {
+        state.weekError = parsed.error;
+        state.weekResult = null;
+        renderWeekSheet();
+        return;
+      }
+    } else {
+      seedCustomHours();
+      for (const iso of weekDates()) {
+        const n = Number(state.week.dayGoals[iso]);
+        if (!Number.isFinite(n) || n < 0) {
+          state.weekError = "Enter a dollar goal, or 0 for a day off.";
+          state.weekResult = null;
+          renderWeekSheet();
+          return;
+        }
+        if (n > 0 && n < 10) {
+          state.weekError = "Ask for at least $10, or 0 for a day off.";
+          state.weekResult = null;
+          renderWeekSheet();
+          return;
+        }
+      }
+    }
+  } else if (prefs.hoursMode === "same") {
+    const parsed = parseWeekHours(prefs.sameHours, { allowZero: false });
+    if (parsed.error) {
+      state.weekError = parsed.error;
+      state.weekResult = null;
+      renderWeekSheet();
+      return;
+    }
+  } else {
+    seedCustomHours();
+    const dates = weekDates();
+    for (const iso of dates) {
+      const parsed = parseWeekHours(state.week.dayHours[iso], { allowZero: true });
+      if (parsed.error) {
+        state.weekError = parsed.error;
+        state.weekResult = null;
+        renderWeekSheet();
+        return;
+      }
+    }
+  }
+  state.weekError = "";
+  state.weekResult = planWeek({
+    now: state.clock,
+    days: state.week.days,
+    start: state.week.start,
+    hoursMode: state.week.hoursMode,
+    unit: state.week.unit,
+    sameHours: state.week.sameHours,
+    sameGoal: state.week.sameGoal,
+    dayHours: state.week.dayHours,
+    dayGoals: state.week.dayGoals,
+    ctx: weekContext(),
+    shifts: state.log.shifts,
+    options: dashOptions(),
+  });
+  persistWeek({ built: true });
+  renderWeekSheet();
+}
+
+function weekDayCards(result) {
+  return (result.days || []).map((day) => {
+    if (day.off) {
+      return `<li class="week-day off">
+        <div class="week-day-top"><b>${esc(day.label)}</b><span class="week-off">Day off</span></div>
+      </li>`;
+    }
+    const tag = day.tag ? `<span class="week-tag">${esc(day.tag)}</span>` : "";
+    const score = day.score == null ? "" : `<span class="dash-score ${esc(day.band || "okay")}">${esc(String(day.score))} · ${esc(day.verdict || "")}</span>`;
+    const windows = (day.windows || []).map((win) => `<b class="week-when">${esc(win.when)}</b>`).join("");
+    return `<li class="week-day" data-band="${esc(day.band || "okay")}">
+      <div class="week-day-top">
+        <b>${esc(day.label)}</b>
+        <span class="week-pills">${tag}${score}</span>
+      </div>
+      ${windows || `<b class="week-when">${esc(day.when || day.error || "")}</b>`}
+      ${day.goalChip ? `<span class="week-goal">${esc(day.goalChip)}</span>` : ""}
+      ${day.payLabel ? `<span class="week-pay">${esc(day.payLabel)}</span>` : ""}
+      ${day.cap ? `<span class="week-cap">${esc(day.cap)}</span>` : ""}
+    </li>`;
+  }).join("");
+}
+
+function renderWeekSheet() {
+  const overlay = document.getElementById("week-overlay");
+  if (!overlay) return;
+  if (!state.weekOpen) {
+    overlay.hidden = true;
+    overlay.innerHTML = "";
+    document.body.classList.remove("week-lock");
+    return;
+  }
+  const prefs = state.week;
+  const dates = weekDates();
+  const dayPills = [1, 2, 3, 4, 5, 6, 7].map((n) =>
+    `<button type="button" class="week-pill${prefs.days === n ? " on" : ""}" data-action="week-days" data-days="${n}" aria-pressed="${prefs.days === n ? "true" : "false"}">${n}</button>`
+  ).join("");
+  const goalMode = prefs.unit === "goal";
+  const customRows = prefs.hoursMode === "custom"
+    ? `<div class="week-custom">${dates.map((iso) => {
+      const amount = goalMode ? goalForDate(prefs, iso) : hoursForDate(prefs, iso);
+      const label = dayLabel(iso);
+      return `<label class="week-custom-row"><span>${esc(label)}</span><input type="number" inputmode="decimal" min="0" step="${goalMode ? "1" : "0.5"}" data-week-day="${esc(iso)}" value="${esc(String(amount))}" aria-label="${goalMode ? "Dollar goal" : "Hours"} for ${esc(label)}"></label>`;
+    }).join("")}</div>`
+    : `<label class="week-hours">${goalMode ? "Dollars each day" : "Hours each day"}
+        <input id="week-same-hours" type="number" inputmode="decimal" min="${goalMode ? "0" : "0.5"}" step="${goalMode ? "1" : "0.5"}" value="${esc(String(goalMode ? prefs.sameGoal : prefs.sameHours))}" aria-label="${goalMode ? "Dollars each day" : "Hours each day"}">
+      </label>`;
+  const result = state.weekResult;
+  const resultHtml = result
+    ? `<div class="week-result">
+        <p class="week-summary">${esc(result.summary)}</p>
+        ${result.note ? `<p class="week-note">${esc(result.note)}</p>` : ""}
+        <ol class="week-days">${weekDayCards(result)}</ol>
+      </div>`
+    : "";
+  overlay.hidden = false;
+  document.body.classList.add("week-lock");
+  overlay.innerHTML = `<button type="button" class="week-backdrop" data-action="week-close" aria-label="Close week plan"></button>
+    <div class="week-sheet" role="dialog" aria-modal="true" aria-labelledby="week-title">
+      <header class="week-head">
+        <h2 id="week-title">Week plan</h2>
+        <button type="button" class="week-x" data-action="week-close" aria-label="Close">×</button>
+      </header>
+      <p class="week-kicker">Best hours for the days you pick. Later days are looser estimates.</p>
+      <div class="week-label">Days ahead</div>
+      <div class="week-pills-row" role="group" aria-label="Days ahead">${dayPills}</div>
+      <div class="week-seg" role="group" aria-label="Start day">
+        <button type="button" class="week-seg-btn${prefs.start === "today" ? " on" : ""}" data-action="week-start" data-start="today" aria-pressed="${prefs.start === "today" ? "true" : "false"}">Start today</button>
+        <button type="button" class="week-seg-btn${prefs.start === "tomorrow" ? " on" : ""}" data-action="week-start" data-start="tomorrow" aria-pressed="${prefs.start === "tomorrow" ? "true" : "false"}">Start tomorrow</button>
+      </div>
+      <div class="week-seg" role="group" aria-label="Hours mode">
+        <button type="button" class="week-seg-btn${prefs.hoursMode === "same" ? " on" : ""}" data-action="week-mode" data-mode="same" aria-pressed="${prefs.hoursMode === "same" ? "true" : "false"}">Same each day</button>
+        <button type="button" class="week-seg-btn${prefs.hoursMode === "custom" ? " on" : ""}" data-action="week-mode" data-mode="custom" aria-pressed="${prefs.hoursMode === "custom" ? "true" : "false"}">Custom per day</button>
+      </div>
+      <div class="week-seg week-unit" role="group" aria-label="Plan by hours or dollars">
+        <button type="button" class="week-seg-btn${goalMode ? "" : " on"}" data-action="week-unit" data-unit="hrs" aria-pressed="${goalMode ? "false" : "true"}">hrs</button>
+        <button type="button" class="week-seg-btn${goalMode ? " on" : ""}" data-action="week-unit" data-unit="goal" aria-pressed="${goalMode ? "true" : "false"}">$</button>
+      </div>
+      ${customRows}
+      <button type="button" class="primary dash-go week-build" data-action="week-build">Build schedule</button>
+      ${state.weekError ? `<p class="err" role="alert">${esc(state.weekError)}</p>` : ""}
+      ${resultHtml}
+    </div>`;
 }
 
 const SKY_THEME = { night: "#070b16", dawn: "#2a2444", day: "#1a4f86", golden: "#3a4038", dusk: "#241c28" };
@@ -1265,7 +1478,7 @@ function renderScooter() {
     <div class="tiles">
       ${tile("Sunset", set.hm, set.ap || "today")}
       ${tile("Sunrise", rise.hm, rise.ap || "today")}
-      ${tile("Range", plan.rangeMi == null ? "—" : `${plan.rangeMi} mi`, `of ${state.log.settings.usualRangeMi || 18} on a mild day`)}
+      ${tile("Range", plan.rangeMi == null ? "—" : `${plan.rangeMi} mi`, `of ${mildRangeFor(state.log.settings)} on a mild day`)}
       ${tile("This dash", plan.miles == null ? "—" : `${plan.miles} mi`, plan.pace == null ? "riding" : `${plan.pace}/hr · ${plan.hours}h`)}
     </div>
     <section class="block">
@@ -1275,9 +1488,9 @@ function renderScooter() {
           ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${(state.log.settings.scooterId || "gt06") === row.id ? " selected" : ""}>${esc(row.name)}</option>`).join("")}
         </select>
       </label>
-      <p class="tiny">${esc(scooterById(state.log.settings.scooterId).chargeNote)} Range still uses the mild-day pack below, with the same cold and wind cut as the rest of Walnut.</p>
+      <p class="tiny" data-scooter-spec>${esc(scooterSpecLine(scooterById(state.log.settings.scooterId)))}</p>
       <label>Mild-day range, miles
-        <input type="number" min="5" max="60" step="1" data-setting="usualRangeMi" value="${esc(String(state.log.settings.usualRangeMi || 18))}">
+        <input type="number" min="5" max="60" step="1" data-setting="usualRangeMi" value="${esc(String(mildRangeFor(state.log.settings)))}">
       </label>
     </section>
     <details class="fold">
@@ -1934,6 +2147,52 @@ function bind() {
       state.log.settings.dryDismissed = { id: el.dataset.id, on: iso };
       saveLog(state.log);
       recompute();
+    } else if (action === "week-open") {
+      state.weekOpen = true;
+      if (state.week.hoursMode === "custom") seedCustomHours();
+      if (state.week.built) buildWeekSchedule();
+      else renderWeekSheet();
+    } else if (action === "week-close") {
+      state.weekOpen = false;
+      renderWeekSheet();
+    } else if (action === "week-days") {
+      persistWeek({ days: Number(el.dataset.days) });
+      if (state.week.hoursMode === "custom") seedCustomHours();
+      if (state.week.built) buildWeekSchedule();
+      else renderWeekSheet();
+    } else if (action === "week-start") {
+      persistWeek({ start: el.dataset.start === "tomorrow" ? "tomorrow" : "today" });
+      if (state.week.hoursMode === "custom") seedCustomHours();
+      if (state.week.built) buildWeekSchedule();
+      else renderWeekSheet();
+    } else if (action === "week-mode") {
+      persistWeek({ hoursMode: el.dataset.mode === "custom" ? "custom" : "same" });
+      if (state.week.hoursMode === "custom") seedCustomHours();
+      if (state.week.built) buildWeekSchedule();
+      else renderWeekSheet();
+    } else if (action === "week-unit") {
+      persistWeek({ unit: el.dataset.unit === "goal" ? "goal" : "hrs" });
+      if (state.week.hoursMode === "custom") seedCustomHours();
+      if (state.week.built) buildWeekSchedule();
+      else renderWeekSheet();
+    } else if (action === "dash-unit") {
+      const input = document.getElementById("dash-hours");
+      if (input) {
+        if (state.dashUnit === "goal") state.dashGoal = input.value;
+        else state.dashHours = input.value;
+      }
+      state.dashUnit = el.dataset.unit === "goal" ? "goal" : "hrs";
+      persistDashPrefs();
+      if (state.dashAsked) recompute();
+      else renderNow();
+    } else if (action === "week-build") {
+      const same = document.getElementById("week-same-hours");
+      if (same) persistWeek(state.week.unit === "goal" ? { sameGoal: same.value } : { sameHours: same.value });
+      document.querySelectorAll("[data-week-day]").forEach((input) => {
+        if (state.week.unit === "goal") persistWeek({ dayGoals: { ...state.week.dayGoals, [input.dataset.weekDay]: input.value } });
+        else persistWeek({ dayHours: { ...state.week.dayHours, [input.dataset.weekDay]: input.value } });
+      });
+      buildWeekSchedule();
     } else if (action === "sources") {
       state.sourcesOpen = !state.sourcesOpen;
       renderSheet();
@@ -2006,14 +2265,31 @@ function bind() {
     if (!form || form.id !== "dash-form") return;
     event.preventDefault();
     const input = form.querySelector("#dash-hours");
-    if (input) state.dashHours = input.value;
+    if (input) {
+      if (state.dashUnit === "goal") state.dashGoal = input.value;
+      else state.dashHours = input.value;
+    }
+    persistDashPrefs();
     state.dashAsked = true;
     state.dashSetupOpen = false;
     recompute();
   });
 
   document.body.addEventListener("input", (event) => {
-    if (event.target?.id === "dash-hours") state.dashHours = event.target.value;
+    if (event.target?.id === "dash-hours") {
+      if (state.dashUnit === "goal") state.dashGoal = event.target.value;
+      else state.dashHours = event.target.value;
+      persistDashPrefs();
+    }
+    if (event.target?.id === "week-same-hours") {
+      persistWeek(state.week.unit === "goal"
+        ? { sameGoal: event.target.value, built: state.week.built }
+        : { sameHours: event.target.value, built: state.week.built });
+    }
+    if (event.target?.dataset?.weekDay) {
+      if (state.week.unit === "goal") persistWeek({ dayGoals: { ...state.week.dayGoals, [event.target.dataset.weekDay]: event.target.value } });
+      else persistWeek({ dayHours: { ...state.week.dayHours, [event.target.dataset.weekDay]: event.target.value } });
+    }
     const key = event.target?.dataset?.setting;
     if (key === "batteryPct" || key === "spareBatteryPct" || key === "phonePct" || key === "breakPhoneMin") {
       tintSlider(event.target);
@@ -2035,6 +2311,13 @@ function bind() {
     }
   });
 
+  document.body.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.weekOpen) {
+      state.weekOpen = false;
+      renderWeekSheet();
+    }
+  });
+
   document.body.addEventListener("change", async (event) => {
     const t = event.target;
     if (t.id === "import-file") {
@@ -2046,15 +2329,18 @@ function bind() {
     if (t.dataset.setting === "usualRangeMi") {
       const n = Number(t.value);
       if (n >= 5 && n <= 60) {
-        state.log.settings.usualRangeMi = n;
+        state.log.settings = { ...state.log.settings, ...saveRangeOverride(state.log.settings, n) };
         saveLog(state.log);
         recompute();
+        renderScooter();
       }
     }
     if (t.dataset.setting === "scooterId") {
-      state.log.settings.scooterId = scooterById(t.value).id;
+      state.log.settings = { ...state.log.settings, ...applyScooterChoice(state.log.settings, t.value) };
       saveLog(state.log);
       recompute();
+      renderScooter();
+      renderNow();
     }
     if (t.dataset.setting === "batteryPct" || t.dataset.setting === "spareBatteryPct" || t.dataset.setting === "phonePct") {
       state.log.settings[t.dataset.setting] = clampBatteryPct(t.value, 100);

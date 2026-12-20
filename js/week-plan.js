@@ -1,0 +1,390 @@
+import { payFromScore } from "./earn.js";
+import { parseGoalDollars, recommendGoal } from "./goal-plan.js";
+import {
+  PHONE_DASH_HOURS,
+  buildSlots,
+  compactHours,
+  endOfDashDay,
+  milesPaceFromShifts,
+  normalizeDashOptions,
+  planFromSlots,
+} from "./recommend.js";
+import { bandFor, verdictFor } from "./score.js";
+import { addDays, formatTime, zonedParts, zonedTimeToUtc } from "./time.js";
+import { TZ } from "./util.js";
+
+export const WEEK_PLAN_KEY = "walnut.weekPlan";
+export const DASH_START_HOUR = 6;
+export const DEFAULT_WEEK_DAYS = 5;
+export const DEFAULT_WEEK_HOURS = 3;
+export const LOOSE_NOTE = "Days 3+ use looser weather & demand estimates—best for blocking your calendar.";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function clampWeekDays(value) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return DEFAULT_WEEK_DAYS;
+  return Math.min(7, Math.max(1, n));
+}
+
+export function defaultWeekPlan() {
+  return {
+    days: DEFAULT_WEEK_DAYS,
+    start: "today",
+    hoursMode: "same",
+    unit: "hrs",
+    sameHours: DEFAULT_WEEK_HOURS,
+    sameGoal: 100,
+    dayHours: {},
+    dayGoals: {},
+    built: false,
+  };
+}
+
+export function normalizeWeekPlan(raw = {}) {
+  const base = defaultWeekPlan();
+  const days = clampWeekDays(raw.days ?? base.days);
+  const start = raw.start === "tomorrow" ? "tomorrow" : "today";
+  const hoursMode = raw.hoursMode === "custom" ? "custom" : "same";
+  const unit = raw.unit === "goal" ? "goal" : "hrs";
+  const sameRaw = Number(raw.sameHours);
+  const sameHours = Number.isFinite(sameRaw) ? sameRaw : DEFAULT_WEEK_HOURS;
+  const goalRaw = Number(String(raw.sameGoal ?? "").toString().replace(/^\$/, ""));
+  const sameGoal = Number.isFinite(goalRaw) ? goalRaw : 100;
+  const dayHours = {};
+  const dayGoals = {};
+  if (raw.dayHours && typeof raw.dayHours === "object") {
+    for (const [key, value] of Object.entries(raw.dayHours)) {
+      const n = Number(value);
+      if (Number.isFinite(n)) dayHours[key] = n;
+    }
+  }
+  if (raw.dayGoals && typeof raw.dayGoals === "object") {
+    for (const [key, value] of Object.entries(raw.dayGoals)) {
+      const n = Number(String(value).replace(/^\$/, ""));
+      if (Number.isFinite(n)) dayGoals[key] = n;
+    }
+  }
+  return { days, start, hoursMode, unit, sameHours, sameGoal, dayHours, dayGoals, built: Boolean(raw.built) };
+}
+
+export function loadWeekPlan() {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(WEEK_PLAN_KEY) : null;
+    if (!raw) return defaultWeekPlan();
+    return normalizeWeekPlan(JSON.parse(raw));
+  } catch {
+    return defaultWeekPlan();
+  }
+}
+
+export function saveWeekPlan(plan) {
+  const next = normalizeWeekPlan(plan);
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(WEEK_PLAN_KEY, JSON.stringify(next));
+  } catch {
+    /* private mode */
+  }
+  return next;
+}
+
+/** Hours for a scheduled day. Custom mode allows 0 for a day off. */
+export function parseWeekHours(raw, { allowZero = false } = {}) {
+  if (raw == null || String(raw).trim() === "") {
+    return allowZero ? { hours: 0 } : { error: "Enter how many hours you want to dash." };
+  }
+  const n = Number(String(raw).trim());
+  if (!Number.isFinite(n)) return { error: "That isn't a number of hours. Try 3 or 2.5." };
+  if (n < 0) return { error: "Hours can't be negative." };
+  if (n === 0) return allowZero ? { hours: 0 } : { error: "Enter more than zero hours." };
+  if (n < 0.5) return { error: "Ask for at least 30 minutes, or 0 for a day off." };
+  const hours = Math.round(n * 2) / 2;
+  return { hours };
+}
+
+export function forecastLooseness(dayNumber) {
+  const day = Math.max(1, Math.round(Number(dayNumber) || 1));
+  if (day <= 2) return { id: "live", label: "Live forecast", show: false, extraPerHour: 0 };
+  if (day <= 4) return { id: "loose", label: "Loose est.", show: true, extraPerHour: 2 };
+  return { id: "rough", label: "Rough est.", show: true, extraPerHour: 4 };
+}
+
+export function dayLabel(isoDate) {
+  const [y, m, d] = String(isoDate).split("-").map(Number);
+  const noon = zonedTimeToUtc(y, m, d, 12, 0);
+  const parts = zonedParts(noon);
+  return `${DOW[parts.dow]} ${MONTHS[parts.month - 1]} ${parts.day}`;
+}
+
+export function scheduledDates(now, days, start = "today", timeZone = TZ) {
+  const count = clampWeekDays(days);
+  const origin = zonedParts(now, timeZone).isoDate;
+  const first = start === "tomorrow" ? addDays(origin, 1) : origin;
+  return Array.from({ length: count }, (_, i) => addDays(first, i));
+}
+
+export function dayBounds(now, isoDate, timeZone = TZ) {
+  const [y, m, d] = String(isoDate).split("-").map(Number);
+  const six = zonedTimeToUtc(y, m, d, DASH_START_HOUR, 0, timeZone);
+  const end = zonedTimeToUtc(y, m, d, 23, 59, timeZone);
+  const today = zonedParts(now, timeZone).isoDate === isoDate;
+  const start = today && now.getTime() > six.getTime() ? now : six;
+  return { start, end, today, six };
+}
+
+export function hoursForDate(plan, isoDate) {
+  const prefs = normalizeWeekPlan(plan);
+  if (prefs.hoursMode === "custom") {
+    const parsed = parseWeekHours(prefs.dayHours[isoDate], { allowZero: true });
+    return parsed.hours ?? 0;
+  }
+  return prefs.sameHours;
+}
+
+export function goalForDate(plan, isoDate) {
+  const prefs = normalizeWeekPlan(plan);
+  if (prefs.hoursMode === "custom") {
+    const n = Number(prefs.dayGoals[isoDate]);
+    return Number.isFinite(n) ? n : 0;
+  }
+  return prefs.sameGoal;
+}
+
+function formatGoalWhen(startIso, endIso) {
+  return spacedWhen(Date.parse(startIso), Date.parse(endIso));
+}
+
+function spacedWhen(startMs, endMs) {
+  const startText = formatTime(new Date(startMs));
+  const endText = formatTime(new Date(endMs));
+  const a = splitClock(startText);
+  const b = splitClock(endText);
+  if (a.ap && a.ap === b.ap) return `${a.hm} – ${b.hm} ${b.ap}`;
+  return `${startText} – ${endText}`;
+}
+
+function splitClock(text) {
+  const parts = String(text).split(" ");
+  if (parts.length < 2) return { hm: text, ap: "" };
+  return { hm: parts.slice(0, -1).join(" "), ap: parts[parts.length - 1] };
+}
+
+function moneyFromPlan(plan, extraPerHour) {
+  let low = 0;
+  let high = 0;
+  let hours = 0;
+  for (const stretch of plan.stretches || []) {
+    const pay = payFromScore(stretch.score);
+    const h = Number(stretch.hours) || 0;
+    low += pay.low * h;
+    high += pay.high * h;
+    hours += h;
+  }
+  const extra = extraPerHour * hours;
+  const lo = Math.max(0, Math.round(low - extra));
+  const hi = Math.max(lo, Math.round(high + extra));
+  return { low: lo, high: hi, label: `~$${lo}–$${hi}` };
+}
+
+function windowsFromPlan(plan) {
+  return (plan.stretches || []).map((stretch) => ({
+    start: stretch.start,
+    end: stretch.end,
+    hours: stretch.hours,
+    score: stretch.score,
+    when: spacedWhen(Date.parse(stretch.start), Date.parse(stretch.end)),
+  }));
+}
+
+function weightedScore(plan) {
+  const stretches = plan.stretches || [];
+  const hours = stretches.reduce((sum, row) => sum + (Number(row.hours) || 0), 0);
+  if (!hours) return 0;
+  return stretches.reduce((sum, row) => sum + (Number(row.score) || 0) * (Number(row.hours) || 0), 0) / hours;
+}
+
+function futureOptions(options, today) {
+  const opts = normalizeDashOptions(options);
+  if (today) return opts;
+  return {
+    ...opts,
+    batteryPct: 100,
+    spareBatteryPct: 100,
+    phonePct: 100,
+  };
+}
+
+function coversAsk(plan, hours) {
+  if (!plan || !(plan.stretches || []).length) return false;
+  if (plan.fallback) return false;
+  const planned = plan.plannedHours || 0;
+  return planned >= hours - 0.05 && planned <= hours + 0.12;
+}
+
+/**
+ * Reuse the daily planner. A long ask that will not fit one phone/scooter leg
+ * is split around a home break, even when the live card is set to 1 trip.
+ */
+export function planDayHours(slots, hours, pace, now, options = {}) {
+  const opts = futureOptions(options, Boolean(options.today));
+  const wantSplit = hours > PHONE_DASH_HOURS + 0.02;
+  const primary = wantSplit && opts.mode === "one" ? { ...opts, mode: "swap" } : opts;
+  let plan = planFromSlots(slots, hours, pace, now, primary);
+  if (coversAsk(plan, hours)) return plan;
+  if (primary.mode !== "swap") {
+    const split = planFromSlots(slots, hours, pace, now, { ...opts, mode: "swap" });
+    if (coversAsk(split, hours)) return split;
+    if ((split.plannedHours || 0) > 0 && !split.fallback) return split;
+  }
+  return plan;
+}
+
+function emptyDay(isoDate, hours, looseness, why) {
+  return {
+    date: isoDate,
+    label: dayLabel(isoDate),
+    hours,
+    off: hours <= 0,
+    ok: hours <= 0,
+    error: hours <= 0 ? "" : why,
+    windows: [],
+    when: hours <= 0 ? "Day off" : why,
+    score: null,
+    band: "",
+    verdict: "",
+    pay: null,
+    payLabel: "",
+    split: false,
+    looseness,
+    tag: looseness.show ? looseness.label : "",
+  };
+}
+
+export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoal, dayHours, dayGoals, ctx, shifts, options } = {}) {
+  const prefs = normalizeWeekPlan({ days, start, hoursMode, unit, sameHours, sameGoal, dayHours, dayGoals });
+  const dates = scheduledDates(now, prefs.days, prefs.start);
+  const pace = milesPaceFromShifts(shifts);
+  const origin = now instanceof Date ? now : new Date();
+  const rows = [];
+  let totalHours = 0;
+  let payLow = 0;
+  let payHigh = 0;
+  let anyLoose = false;
+  const goalMode = prefs.unit === "goal";
+
+  for (const [index, isoDate] of dates.entries()) {
+    const hours = goalMode ? 0 : hoursForDate(prefs, isoDate);
+    const goal = goalMode ? goalForDate(prefs, isoDate) : 0;
+    const bounds = dayBounds(origin, isoDate);
+    const looseness = forecastLooseness(index + 1);
+    if (looseness.show) anyLoose = true;
+
+    if ((!goalMode && hours <= 0) || (goalMode && goal <= 0)) {
+      rows.push(emptyDay(isoDate, 0, looseness, "Day off"));
+      continue;
+    }
+
+    if (bounds.start.getTime() >= bounds.end.getTime() - 10 * 60000) {
+      rows.push(emptyDay(isoDate, hours, looseness, "No dash hours left today."));
+      continue;
+    }
+
+    const dayOptions = { ...(options || {}), today: bounds.today };
+    if (!bounds.today) {
+      dayOptions.batteryPct = 100;
+      dayOptions.spareBatteryPct = 100;
+      dayOptions.phonePct = 100;
+    }
+    let plan;
+    if (goalMode) {
+      plan = recommendGoal({
+        now: origin,
+        goal,
+        ctx: { ...(ctx || {}), now: origin },
+        shifts,
+        options: dayOptions,
+        start: bounds.start,
+        end: bounds.end,
+      });
+    } else {
+      const slots = buildSlots(bounds.start, bounds.end, { ...(ctx || {}), now: origin });
+      const planNow = bounds.today ? origin : null;
+      plan = planDayHours(slots, hours, pace, planNow, dayOptions);
+    }
+    if (goalMode) {
+      if (!plan.ok || !(plan.stretches || []).length) {
+        rows.push(emptyDay(isoDate, goal, looseness, plan.error || plan.summary || "No rideable window that day."));
+        continue;
+      }
+    } else if (!coversAsk(plan, hours) && !(plan.stretches || []).length) {
+      const why = plan.lines?.find((line) => line.kind === "empty")?.text || plan.summary || "No rideable window that day.";
+      rows.push(emptyDay(isoDate, hours, looseness, why));
+      continue;
+    }
+
+    const score = Math.round(goalMode ? plan.score : weightedScore(plan));
+    const band = bandFor(score);
+    const money = goalMode
+      ? { low: plan.earnedLow, high: plan.earnedHigh, label: `~$${plan.earnedLow}–$${plan.earnedHigh}` }
+      : moneyFromPlan(plan, looseness.extraPerHour);
+    const windows = goalMode
+      ? (plan.stretches || []).map((stretch) => ({
+        start: stretch.start,
+        end: stretch.end,
+        hours: stretch.hours,
+        score: stretch.score,
+        when: `${formatGoalWhen(stretch.start, stretch.end)} · ~${Math.round(stretch.hours * 10) / 10} hr`,
+      }))
+      : windowsFromPlan(plan);
+    const planned = plan.plannedHours || hours;
+    totalHours += planned;
+    payLow += money.low;
+    payHigh += money.high;
+    rows.push({
+      date: isoDate,
+      label: dayLabel(isoDate),
+      hours: planned,
+      asked: goalMode ? goal : hours,
+      goal: goalMode ? goal : null,
+      goalChip: goalMode ? plan.goalChip : "",
+      cap: goalMode ? plan.cap : "",
+      off: false,
+      ok: goalMode ? Boolean(plan.reached) : coversAsk(plan, hours),
+      error: goalMode ? (plan.cap || "") : (coversAsk(plan, hours) ? "" : (plan.summary || "")),
+      windows,
+      when: windows.map((win) => win.when).join(" + ") || plan.summary || "",
+      score,
+      band,
+      verdict: verdictFor(band),
+      pay: money,
+      payLabel: money.label,
+      split: Boolean(plan.split),
+      turnaround: plan.turnaround || null,
+      looseness,
+      tag: looseness.show ? looseness.label : "",
+      plan,
+    });
+  }
+
+  const dayCount = rows.length;
+  const hourLabel = compactHours(totalHours).replace(" hr", " hr");
+  const summary = `${dayCount} day${dayCount === 1 ? "" : "s"} · ${hourLabel} total · ~$${Math.round(payLow)}–$${Math.round(payHigh)} est.`;
+  return {
+    ok: true,
+    prefs,
+    dates,
+    days: rows,
+    totalHours,
+    payLow: Math.round(payLow),
+    payHigh: Math.round(payHigh),
+    summary,
+    note: anyLoose ? LOOSE_NOTE : "",
+    pace,
+  };
+}
+
+export function remainingTodayHours(now) {
+  const end = endOfDashDay(now);
+  return Math.max(0, (end.getTime() - now.getTime()) / 3600000);
+}

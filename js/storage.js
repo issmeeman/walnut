@@ -1,4 +1,5 @@
 import { DEFAULT_PREFS } from "./push-plan.js";
+import { migrateRangeSettings, rangeOverridesFrom } from "./scooters.js";
 
 const KEY = "walnut.v1";
 const LAST = "walnut.last";
@@ -22,8 +23,9 @@ export function defaultLog() {
     pulses: [],
     cvs: [],
     settings: {
-      usualRangeMi: 18,
+      usualRangeMi: 20,
       scooterId: "gt06",
+      rangeOverrides: {},
       dashMode: "one",
       dashModeReady: true,
       phonePct: 100,
@@ -73,8 +75,11 @@ export function loadLog() {
       pulses: Array.isArray(parsed.pulses) ? parsed.pulses : [],
       cvs: Array.isArray(parsed.cvs) ? parsed.cvs.filter((row) => row?.date && Number.isFinite(row.count)) : [],
       settings: {
-        usualRangeMi: Number(parsed.settings?.usualRangeMi) || 18,
-        scooterId: parsed.settings?.scooterId || "gt06",
+        ...migrateRangeSettings({
+          usualRangeMi: Number(parsed.settings?.usualRangeMi) || 20,
+          scooterId: parsed.settings?.scooterId || "gt06",
+          rangeOverrides: rangeOverridesFrom(parsed.settings),
+        }),
         dashMode: parsed.settings?.dashModeReady
           ? (parsed.settings?.dashMode === "recharge" ? "recharge" : parsed.settings?.dashMode === "swap" ? "swap" : "one")
           : "one",
