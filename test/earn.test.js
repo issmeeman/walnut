@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { SCORE_FIT, dollars, estimatePay, historyCount, historySpan, payFromScore, payHours, scoredPay } from "../js/earn.js";
+import {
+  SCORE_FIT,
+  applyScoreFit,
+  currentScoreFit,
+  dollars,
+  estimatePay,
+  historyCount,
+  historySpan,
+  payFromScore,
+  payHours,
+  resetScoreFit,
+  scoredPay,
+} from "../js/earn.js";
+import { INSIGHTS } from "../js/insights-data.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
 test("the built-in history is 100 dashes, Oct 12 to Dec 13", () => {
@@ -123,21 +136,61 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.match(sw, /js\/earn\.js/);
 });
 
-test("the dollar figure comes from the score as a range about $7 either side", () => {
+test("the dollar figure comes from the score as a range about the fitted band either side", () => {
+  const fit = currentScoreFit();
   const mid = payFromScore(50);
-  assert.ok(Math.abs(mid.perHour - (SCORE_FIT.intercept + SCORE_FIT.slope * 50)) < 1e-9);
-  assert.ok(Math.abs(mid.high - mid.perHour - 7) < 1e-9);
-  assert.ok(Math.abs(mid.perHour - mid.low - 7) < 1e-9);
+  assert.ok(Math.abs(mid.perHour - (fit.intercept + fit.slope * 50)) < 1e-9);
+  assert.ok(Math.abs(mid.high - mid.perHour - fit.band) < 1e-9);
+  assert.ok(Math.abs(mid.perHour - mid.low - fit.band) < 1e-9);
   assert.ok(payFromScore(70).perHour > payFromScore(45).perHour);
-  assert.equal(payFromScore(5).perHour, payFromScore(SCORE_FIT.minScore).perHour);
-  assert.equal(payFromScore(100).perHour, payFromScore(SCORE_FIT.maxScore).perHour);
+  assert.equal(payFromScore(5).perHour, payFromScore(fit.minScore).perHour);
+  assert.equal(payFromScore(100).perHour, payFromScore(fit.maxScore).perHour);
   const est = estimatePay(4, 17 * 60 + 3);
   const scored = scoredPay(est, 68);
   assert.equal(scored.fromScore, true);
   assert.equal(scored.floor, null);
   assert.equal(scored.n, est.n);
-  assert.equal(dollars(scored.perHour), "$40");
+  assert.equal(dollars(scored.perHour), dollars(fit.intercept + fit.slope * 68));
   const blank = estimatePay(2, 2 * 60);
   assert.equal(scoredPay(blank, 60).ok, false);
   assert.equal(scoredPay(est, null), est);
+});
+
+test("scoreFit from insights.json is applied on load", () => {
+  const baked = JSON.parse(readFileSync(new URL("../data/insights.json", import.meta.url), "utf8"));
+  assert.ok(baked.scoreFit);
+  assert.deepEqual(INSIGHTS.scoreFit, baked.scoreFit);
+  assert.equal(baked.generatedFrom.dashes, 106);
+  assert.equal(baked.scoreFit.n, 106);
+  const fit = currentScoreFit();
+  assert.equal(fit.intercept, baked.scoreFit.intercept);
+  assert.equal(fit.slope, baked.scoreFit.slope);
+  assert.equal(fit.band, baked.scoreFit.band);
+  assert.equal(fit.minScore, baked.scoreFit.minScore);
+  assert.equal(fit.maxScore, baked.scoreFit.maxScore);
+  assert.equal(fit.n, baked.scoreFit.n);
+  const mid = payFromScore(50);
+  assert.ok(Math.abs(mid.perHour - (baked.scoreFit.intercept + baked.scoreFit.slope * 50)) < 1e-9);
+});
+
+test("a custom scoreFit applies cleanly and bad input falls back", () => {
+  const live = currentScoreFit();
+  try {
+    assert.equal(applyScoreFit({ intercept: 10, slope: 0.5, band: 4, minScore: 30, maxScore: 80, n: 12 }), true);
+    const custom = payFromScore(40);
+    assert.ok(Math.abs(custom.perHour - 30) < 1e-9);
+    assert.ok(Math.abs(custom.high - custom.low - 8) < 1e-9);
+    assert.equal(payFromScore(10).perHour, payFromScore(30).perHour);
+    assert.equal(applyScoreFit(null), false);
+    assert.equal(applyScoreFit({ intercept: "nope", slope: 0.4, band: 7, minScore: 34, maxScore: 90 }), false);
+    assert.equal(applyScoreFit({ intercept: 10, slope: 0.5, band: 4, minScore: 90, maxScore: 30 }), false);
+    assert.deepEqual(currentScoreFit(), { intercept: 10, slope: 0.5, band: 4, minScore: 30, maxScore: 80, n: 12 });
+    resetScoreFit();
+    assert.deepEqual(currentScoreFit(), { ...SCORE_FIT });
+    const fallback = payFromScore(50);
+    assert.ok(Math.abs(fallback.perHour - (SCORE_FIT.intercept + SCORE_FIT.slope * 50)) < 1e-9);
+    assert.ok(Math.abs(fallback.high - fallback.perHour - SCORE_FIT.band) < 1e-9);
+  } finally {
+    applyScoreFit(live);
+  }
 });

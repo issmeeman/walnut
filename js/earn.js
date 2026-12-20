@@ -1,3 +1,4 @@
+import { INSIGHTS } from "./insights-data.js";
 import { clamp } from "./util.js";
 import { zonedParts } from "./time.js";
 
@@ -137,13 +138,52 @@ export function historySpan() {
  * Pay per dash hour as a straight line in the score, fit on the 100 dashes
  * scored with this code (r 0.50, residual SD about $7.6). Scores outside
  * the range of those dashes are clamped, not extended.
+ *
+ * SCORE_FIT is the fallback. When insights.json / insights-data.js carries a
+ * rebuilt scoreFit, that line is used instead.
  */
 export const SCORE_FIT = { intercept: 11.5, slope: 0.42, band: 7, minScore: 34, maxScore: 90 };
 
+let activeFit = { ...SCORE_FIT };
+
+function finiteFit(fit) {
+  if (!fit || typeof fit !== "object") return null;
+  const intercept = Number(fit.intercept);
+  const slope = Number(fit.slope);
+  const band = Number(fit.band);
+  const minScore = Number(fit.minScore);
+  const maxScore = Number(fit.maxScore);
+  if (![intercept, slope, band, minScore, maxScore].every(Number.isFinite)) return null;
+  if (band < 0 || minScore > maxScore) return null;
+  const next = { intercept, slope, band, minScore, maxScore };
+  const n = Number(fit.n);
+  if (Number.isFinite(n)) next.n = n;
+  return next;
+}
+
+export function currentScoreFit() {
+  return { ...activeFit };
+}
+
+/** Apply a rebuilt scoreFit. Invalid input leaves the current line in place. */
+export function applyScoreFit(fit) {
+  const next = finiteFit(fit);
+  if (!next) return false;
+  activeFit = next;
+  return true;
+}
+
+export function resetScoreFit() {
+  activeFit = { ...SCORE_FIT };
+}
+
+applyScoreFit(INSIGHTS?.scoreFit);
+
 export function payFromScore(score) {
-  const s = clamp(Number(score), SCORE_FIT.minScore, SCORE_FIT.maxScore);
-  const perHour = SCORE_FIT.intercept + SCORE_FIT.slope * s;
-  return { perHour, low: perHour - SCORE_FIT.band, high: perHour + SCORE_FIT.band };
+  const fit = activeFit;
+  const s = clamp(Number(score), fit.minScore, fit.maxScore);
+  const perHour = fit.intercept + fit.slope * s;
+  return { perHour, low: perHour - fit.band, high: perHour + fit.band };
 }
 
 /**

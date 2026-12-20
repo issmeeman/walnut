@@ -9,11 +9,18 @@
  * pre-specified slice clears js/insight-gate.js. Weather is tested after
  * removing the time-of-day pattern; a raw hot/cold gap that is really just
  * "mornings are cold" does not become a line.
+ *
+ * The same run scores every dash with Walnut's scoreAt and refits the
+ * score-to-$/hr line written as scoreFit in data/insights.json.
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { academic } from "../js/academic.js";
 import { passesGate } from "../js/insight-gate.js";
+import { EMPTY_LEARNING } from "../js/learn.js";
+import { scoreAt } from "../js/score.js";
+import { zonedTimeToUtc } from "../js/time.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const playbook = join(root, "data", "playbook");
@@ -118,27 +125,156 @@ function dollars(n) {
   return `$${Math.round(n)}`;
 }
 
+function emptyWeather() {
+  return {
+    latitude: LAT,
+    longitude: LON,
+    timezone: "America/New_York",
+    hourly: {
+      time: [],
+      temperature_2m: [],
+      precipitation: [],
+      snowfall: [],
+      wind_speed_10m: [],
+      weather_code: [],
+    },
+  };
+}
+
+function cacheCovers(weather, start, end) {
+  const times = weather?.hourly?.time;
+  if (!times?.length) return false;
+  const first = String(times[0]).slice(0, 10);
+  const last = String(times[times.length - 1]).slice(0, 10);
+  return first <= start && last >= end;
+}
+
+function slimWeather(data) {
+  return {
+    latitude: LAT,
+    longitude: LON,
+    timezone: "America/New_York",
+    hourly_units: data.hourly_units,
+    hourly: data.hourly,
+  };
+}
+
+async function fetchArchive(start, end) {
+  const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${LAT}&longitude=${LON}&start_date=${start}&end_date=${end}&hourly=temperature_2m,precipitation,snowfall,wind_speed_10m,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FNew_York`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+  return slimWeather(await res.json());
+}
+
 async function loadWeather() {
-  if (process.argv.includes("--fetch") || !existsSync(cachePath)) {
-    const dashes = readCsv("dashes.csv");
-    const dates = dashes.map((d) => d.date).sort();
-    const start = dates[0];
-    const end = dates[dates.length - 1];
-    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${LAT}&longitude=${LON}&start_date=${start}&end_date=${end}&hourly=temperature_2m,precipitation,snowfall,wind_speed_10m,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FNew_York`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
-    const data = await res.json();
-    const slim = {
-      latitude: LAT,
-      longitude: LON,
-      timezone: "America/New_York",
-      hourly_units: data.hourly_units,
-      hourly: data.hourly,
-    };
-    writeFileSync(cachePath, JSON.stringify(slim));
-    return slim;
+  const dashes = readCsv("dashes.csv");
+  const dates = dashes.map((d) => d.date).sort();
+  const start = dates[0];
+  const end = dates[dates.length - 1];
+  let cached = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, "utf8")) : null;
+  const needFetch = process.argv.includes("--fetch") || !cached || !cacheCovers(cached, start, end);
+  if (needFetch) {
+    try {
+      cached = await fetchArchive(start, end);
+      writeFileSync(cachePath, JSON.stringify(cached));
+    } catch (err) {
+      const why = err?.message || "failed";
+      if (!cached) {
+        console.warn(`Weather fetch failed (${why}); continuing without archive weather`);
+        return emptyWeather();
+      }
+      console.warn(`Weather fetch failed (${why}); using cached weather`);
+    }
   }
-  return JSON.parse(readFileSync(cachePath, "utf8"));
+  return cached;
+}
+
+function weatherHoursFromArchive(weather) {
+  const hours = {};
+  const h = weather?.hourly || {};
+  (h.time || []).forEach((stamp, i) => {
+    const key = String(stamp).slice(0, 13);
+    const code = Number(h.weather_code?.[i]);
+    const precip = Number(h.precipitation?.[i]) || 0;
+    const snow = Number(h.snowfall?.[i]) || 0;
+    const rainy = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99);
+    const snowy = (code >= 71 && code <= 77) || (code >= 85 && code <= 86);
+    hours[key] = {
+      tempF: Number(h.temperature_2m?.[i]),
+      pop: precip > 0.01 ? 60 : 0,
+      precipIn: precip,
+      snowIn: snow,
+      windMph: Number(h.wind_speed_10m?.[i]),
+      gustMph: Number(h.wind_speed_10m?.[i]),
+      rain: Boolean(rainy || precip > 0.01),
+      snow: Boolean(snowy || snow > 0.01),
+      ice: [56, 57, 66, 67].includes(code),
+      text: "",
+      rainSource: "measured",
+    };
+  });
+  return hours;
+}
+
+function readSnapshot() {
+  try {
+    return JSON.parse(readFileSync(join(root, "data", "snapshot.json"), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function overlaySnapshotHours(hours, snapshot) {
+  for (const [key, wx] of Object.entries(snapshot?.weatherHours || {})) {
+    if (hours[key] || !wx || !Number.isFinite(Number(wx.tempF))) continue;
+    hours[key] = wx;
+  }
+  return hours;
+}
+
+function insightHourFromScoreWx(wx) {
+  if (!wx || !Number.isFinite(Number(wx.tempF))) return null;
+  return {
+    temp: Number(wx.tempF),
+    precip: Number(wx.precipIn) || 0,
+    snow: Number(wx.snowIn) || 0,
+    wind: Number(wx.windMph) || 0,
+    code: wx.rain ? 61 : wx.snow ? 71 : 0,
+  };
+}
+
+function scoreDash(dash, ctx) {
+  const [y, m, day] = dash.date.split("-").map(Number);
+  const [hh, mi] = dash.start.split(":").map(Number);
+  const at = zonedTimeToUtc(y, m, day, hh, mi);
+  return scoreAt(at, ctx);
+}
+
+function fitScore(points) {
+  const n = points.length;
+  if (n < 3) return null;
+  const mx = mean(points.map((p) => p.score));
+  const my = mean(points.map((p) => p.rate));
+  let num = 0;
+  let den = 0;
+  for (const p of points) {
+    num += (p.score - mx) * (p.rate - my);
+    den += (p.score - mx) ** 2;
+  }
+  if (!(den > 0)) return null;
+  const slope = num / den;
+  const intercept = my - slope * mx;
+  const resid = points.map((p) => p.rate - (intercept + slope * p.score));
+  const sd = Math.sqrt(resid.reduce((s, e) => s + e * e, 0) / (n - 2));
+  const scores = points.map((p) => p.score);
+  return {
+    intercept: Math.round(intercept * 10) / 10,
+    slope: Math.round(slope * 100) / 100,
+    band: Math.max(1, Math.round(sd)),
+    minScore: Math.round(Math.min(...scores)),
+    maxScore: Math.round(Math.max(...scores)),
+    n,
+  };
 }
 
 function wetHour(w) {
@@ -244,8 +380,10 @@ function itemCount(text) {
 }
 
 const weather = await loadWeather();
+const snapshot = readSnapshot();
+const scoreHours = overlaySnapshotHours(weatherHoursFromArchive(weather), snapshot);
 const byHour = new Map();
-weather.hourly.time.forEach((stamp, i) => {
+(weather.hourly?.time || []).forEach((stamp, i) => {
   byHour.set(String(stamp).slice(0, 13), {
     temp: weather.hourly.temperature_2m[i],
     precip: weather.hourly.precipitation[i],
@@ -254,14 +392,41 @@ weather.hourly.time.forEach((stamp, i) => {
     code: weather.hourly.weather_code[i],
   });
 });
+for (const [key, wx] of Object.entries(scoreHours)) {
+  if (byHour.has(key)) continue;
+  const hour = insightHourFromScoreWx(wx);
+  if (hour) byHour.set(key, hour);
+}
 
-const rows = readCsv("dashes.csv").map((d) => {
+const dashCsv = readCsv("dashes.csv");
+const scoredJoin = new Map(
+  readCsv("scored-dashes.csv").map((s) => [`${s.date}T${s.start}`, s]),
+);
+const scoreCtx = {
+  academic,
+  events: snapshot.events || [],
+  games: snapshot.games || [],
+  holidays: snapshot.holidays || [],
+  headlines: [],
+  learning: EMPTY_LEARNING,
+  weatherHours: scoreHours,
+  cvsLogs: [],
+};
+
+const rows = dashCsv.map((d) => {
   const hour = hourOf(d.start);
-  const w = byHour.get(`${d.date}T${String(hour).padStart(2, "0")}`);
-  if (!w) throw new Error(`No weather for ${d.date} ${d.start}`);
+  const w = byHour.get(`${d.date}T${String(hour).padStart(2, "0")}`) || null;
   const pay = Number(d.pay);
   const dash = Number(d.dash_min);
   const active = Number(d.active_min);
+  const joined = scoredJoin.get(`${d.date}T${d.start}`);
+  let score = null;
+  try {
+    score = scoreDash(d, scoreCtx).score;
+  } catch {
+    score = joined && joined.score !== "" ? Number(joined.score) : null;
+  }
+  if (!Number.isFinite(score) && joined && joined.score !== "") score = Number(joined.score);
   return {
     date: d.date,
     dow: d.dow,
@@ -277,11 +442,13 @@ const rows = readCsv("dashes.csv").map((d) => {
     dashHr: (pay / dash) * 60,
     actHr: (pay / active) * 60,
     util: active / dash,
-    temp: w.temp,
-    wind: w.wind,
-    wet: wetHour(w),
-    cold: w.temp < 45,
+    temp: w ? w.temp : null,
+    wind: w ? w.wind : null,
+    wet: w ? wetHour(w) : false,
+    cold: w ? w.temp < 45 : false,
+    hasWeather: Boolean(w),
     weekend: d.dow === "Sat" || d.dow === "Sun",
+    score,
   };
 });
 
@@ -289,13 +456,18 @@ const scored = readCsv("scored-dashes.csv");
 const tempGaps = [];
 for (const s of scored) {
   const hit = rows.find((r) => r.date === s.date && r.start === s.start);
-  if (!hit || s.tempF === "") continue;
+  if (!hit || !hit.hasWeather || s.tempF === "") continue;
   tempGaps.push(Math.abs(hit.temp - Number(s.tempF)));
 }
 const tempMae = tempGaps.length ? mean(tempGaps) : null;
-if (!tempGaps.length || tempMae > 8) {
+if (tempGaps.length && tempMae > 8) {
   throw new Error(`Weather join looks wrong (matched ${tempGaps.length}, mae ${tempMae})`);
 }
+if (!tempGaps.length) {
+  console.warn("Weather join skipped; no scored dashes had archive weather");
+}
+
+const weatherRows = rows.filter((r) => r.hasWeather);
 
 const partMean = {};
 for (const part of ["morning", "lunch", "afternoon", "dinner", "late", "overnight"]) {
@@ -360,8 +532,8 @@ consider(
 );
 
 function residContrast(id, pred) {
-  const slice = rows.filter(pred);
-  const rest = rows.filter((r) => !pred(r));
+  const slice = weatherRows.filter(pred);
+  const rest = weatherRows.filter((r) => !pred(r));
   const diff = mean(slice.map((r) => r.resid)) - mean(rest.map((r) => r.resid));
   const p = permP(slice.map((r) => r.resid), rest.map((r) => r.resid));
   const entry = {
@@ -383,19 +555,19 @@ const coldAdj = residContrast("cold-adjusted", (r) => r.cold);
 const wetAdj = residContrast("wet-adjusted", (r) => r.wet);
 audit.push({
   id: "wind",
-  n: rows.filter((r) => r.wind >= 12).length,
+  n: weatherRows.filter((r) => r.wind >= 12).length,
   shown: false,
   reason: "fewer than 8 dashes started in a 12 mph wind",
 });
 audit.push({
   id: "cold-vs-not-raw",
-  ...contrast(rows, (r) => r.cold),
+  ...contrast(weatherRows, (r) => r.cold),
   shown: false,
   reason: "raw cold gap is mostly the morning pattern; see cold-adjusted",
 });
 audit.push({
   id: "wet-vs-dry-raw",
-  ...contrast(rows, (r) => r.wet),
+  ...contrast(weatherRows, (r) => r.wet),
   shown: false,
   reason: "rain does not clear the bar",
 });
@@ -453,6 +625,10 @@ audit.push({
 });
 
 const dates = rows.map((r) => r.date).sort();
+const fitPoints = rows
+  .filter((r) => Number.isFinite(r.score) && r.dash > 0)
+  .map((r) => ({ score: r.score, rate: r.dashHr }));
+const scoreFit = fitScore(fitPoints);
 const payload = {
   generatedFrom: { dashes: rows.length, first: dates[0], last: dates[dates.length - 1] },
   baseline: {
@@ -466,13 +642,15 @@ const payload = {
     latitude: LAT,
     longitude: LON,
     scoredMatches: tempGaps.length,
-    tempMaeF: round2(tempMae),
+    tempMaeF: tempMae == null ? null : round2(tempMae),
+    missing: rows.filter((r) => !r.hasWeather).length,
   },
+  scoreFit,
   cards,
   audit,
 };
 
-const client = { cards };
+const client = { cards, scoreFit };
 writeFileSync(join(root, "data", "insights.json"), `${JSON.stringify(payload, null, 2)}\n`);
 writeFileSync(
   join(root, "js", "insights-data.js"),
@@ -481,4 +659,12 @@ writeFileSync(
 
 const shown = cards.map((c) => c.id).join(", ") || "(none)";
 console.log(`Wrote ${cards.length} card(s): ${shown}`);
-console.log(`Weather join mae ${round2(tempMae)}°F on ${tempGaps.length} scored dashes`);
+if (tempMae == null) console.log("Weather join mae n/a");
+else console.log(`Weather join mae ${round2(tempMae)}°F on ${tempGaps.length} scored dashes`);
+if (scoreFit) {
+  console.log(
+    `Score fit n=${scoreFit.n} intercept ${scoreFit.intercept} slope ${scoreFit.slope} band ${scoreFit.band} scores ${scoreFit.minScore}–${scoreFit.maxScore}`,
+  );
+} else {
+  console.warn("Score fit skipped; not enough scored dashes");
+}

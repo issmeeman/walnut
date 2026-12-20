@@ -12,16 +12,16 @@ export const INSIGHTS = {
       ],
       "specificity": 1,
       "headline": "Dinners run hotter · about $39/dash hr",
-      "detail": "19 dashes · $8 over your other hours",
-      "n": 19,
-      "mean": 39.89,
-      "pooled": 38.81,
-      "diff": 8.26,
-      "pooledDiff": 7.72,
-      "p": 0.0004,
+      "detail": "20 dashes · $8 over your other hours",
+      "n": 20,
+      "mean": 39.72,
+      "pooled": 38.73,
+      "diff": 8.22,
+      "pooledDiff": 7.77,
+      "p": 0.0002,
       "hourN": {
         "17": 9,
-        "18": 6,
+        "18": 7,
         "19": 2,
         "20": 2
       },
@@ -45,13 +45,13 @@ export const INSIGHTS = {
       ],
       "specificity": 2,
       "headline": "Weekday mornings run cooler · about $28/dash hr",
-      "detail": "33 dashes · $7 under your other hours",
+      "detail": "33 dashes · $6 under your other hours",
       "n": 33,
       "mean": 29.13,
       "pooled": 27.88,
-      "diff": -5.96,
-      "pooledDiff": -6.73,
-      "p": 0.0016,
+      "diff": -5.7,
+      "pooledDiff": -6.48,
+      "p": 0.0018,
       "hourN": {
         "5": 0,
         "6": 0,
@@ -61,5 +61,13 @@ export const INSIGHTS = {
       },
       "waiting": "more"
     }
-  ]
+  ],
+  "scoreFit": {
+    "intercept": 16.6,
+    "slope": 0.36,
+    "band": 8,
+    "minScore": 27,
+    "maxScore": 83,
+    "n": 106
+  }
 };

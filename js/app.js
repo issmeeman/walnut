@@ -1,5 +1,5 @@
 import { academic } from "./academic.js";
-import { clockLabel, dollars, estimatePay, historyCount, historySpan, payHours, scoredPay } from "./earn.js";
+import { clockLabel, currentScoreFit, dollars, estimatePay, historyCount, historySpan, payHours, scoredPay } from "./earn.js";
 import { cvsDoneLine } from "./cvs.js";
 import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
@@ -652,7 +652,7 @@ function payNote(est, parts) {
         ? `This leans on other ${kin}.`
         : `${est.sameDow} ${day} dash${est.sameDow === 1 ? "" : "es"}, so other ${kin} fill in.`;
   const thin = est.thin ? " Thin sample, so the range is wide." : "";
-  return `${mix}${thin} The dollars are worked out from the score, fit on ${historyCount()} dashes, ${dashSpanLabel()}, including after Nov 9. Usually is about $7 either side of the middle, and a bad hour can land lower. Dash time. Logged shifts feed the score.`;
+  return `${mix}${thin} The dollars are worked out from the score, fit on ${historyCount()} dashes, ${dashSpanLabel()}, including after Nov 9. Usually is about $${currentScoreFit().band} either side of the middle, and a bad hour can land lower. Dash time. Logged shifts feed the score.`;
 }
 
 function upcomingPayLine(hours) {

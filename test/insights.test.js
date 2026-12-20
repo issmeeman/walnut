@@ -44,7 +44,7 @@ test("Friday evening rain shows the dinner line, not a weather or $45 claim", ()
   assert.equal(clear.detail, rainy.detail);
   assert.match(rainy.headline, /Dinners run hotter/);
   assert.match(rainy.headline, /\$39\/dash hr/);
-  assert.match(rainy.detail, /19 dashes/);
+  assert.match(rainy.detail, /20 dashes/);
   assert.match(rainy.detail, /\$8 over/);
   assert.match(rainy.detail, /this hour is thin/);
   assert.doesNotMatch(rainy.detail, /waiting/);
@@ -111,6 +111,17 @@ test("the gate rejects a two-dash Friday and a borderline late start", () => {
   assert.equal(passesGate({ n: 8, diff: -6.43, p: 0.0541, pooledDiff: -5.36 }), false);
   assert.equal(passesGate({ n: 24, diff: -3.73, p: 0.0611, pooledDiff: -3.73 }), false);
   assert.equal(INSIGHTS.cards.some((c) => /friday|cold|wet|wind|cvs|supremo/i.test(c.id)), false);
+});
+
+test("insights.json carries the rebuilt scoreFit for the dash log", () => {
+  assert.equal(baked.generatedFrom.dashes, 106);
+  assert.equal(baked.generatedFrom.last, "2026-12-20");
+  assert.equal(baked.scoreFit.n, 106);
+  assert.equal(INSIGHTS.scoreFit.n, 106);
+  assert.ok(Number.isFinite(baked.scoreFit.intercept));
+  assert.ok(Number.isFinite(baked.scoreFit.slope));
+  assert.ok(baked.scoreFit.band > 0);
+  assert.ok(baked.scoreFit.minScore <= baked.scoreFit.maxScore);
 });
 
 test("the glance screen renders one playbook line and nothing about roads or Indego", () => {
