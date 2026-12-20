@@ -151,7 +151,9 @@ test("battery, charge first, 2-leg split, and unreachable caps work in $ mode", 
   });
   assert.equal(late.ok, true, late.error);
   assert.equal(late.reached, false);
-  assert.match(`${late.cap} ${late.summary}`, /Best tonight|2nd scooter|11:59/i);
+  assert.match(`${late.cap} ${late.summary}`, /Best today|2nd scooter|Midnight/i);
+  assert.doesNotMatch(`${late.cap} ${late.summary}`, /Best tonight|11:59/);
+  assert.doesNotMatch(late.cap, /~\$.+–/);
 });
 
 test("week plan $ mode supports same-each-day and custom day-off goals", () => {

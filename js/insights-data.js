@@ -69,5 +69,13 @@ export const INSIGHTS = {
     "minScore": 27,
     "maxScore": 83,
     "n": 106
-  }
+  },
+  "deliveryStats": {
+    "avgPay": 9.92,
+    "lowPay": 8.18,
+    "highPay": 12.48,
+    "deliveries": 594,
+    "dashes": 106
+  },
+  "payKeep": 0.76
 };

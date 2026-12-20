@@ -732,7 +732,7 @@ body[data-sky="dawn"] .dash-rec {
 }
 .dash-unit {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1.35fr;
   gap: 2px;
   padding: 3px;
   border-radius: 12px;
@@ -1397,7 +1397,7 @@ body.week-lock { overflow: hidden; }
 }
 .week-goal { color: #ffe7b0; }
 .week-cap { color: #ffd2cc; }
-.week-unit { margin-top: 8px; }
+.week-unit { margin-top: 8px; grid-template-columns: 1fr 1fr 1.2fr; }
 
 .tabs {
   position: fixed;

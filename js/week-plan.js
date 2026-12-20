@@ -1,5 +1,6 @@
 import { payFromScore } from "./earn.js";
 import { parseGoalDollars, recommendGoal } from "./goal-plan.js";
+import { parseOrderGoal, recommendOrders } from "./order-plan.js";
 import {
   buildSlots,
   compactHours,
@@ -35,8 +36,10 @@ export function defaultWeekPlan() {
     unit: "hrs",
     sameHours: DEFAULT_WEEK_HOURS,
     sameGoal: 100,
+    sameOrders: 10,
     dayHours: {},
     dayGoals: {},
+    dayOrders: {},
     built: false,
   };
 }
@@ -46,13 +49,16 @@ export function normalizeWeekPlan(raw = {}) {
   const days = clampWeekDays(raw.days ?? base.days);
   const start = raw.start === "tomorrow" ? "tomorrow" : "today";
   const hoursMode = raw.hoursMode === "custom" ? "custom" : "same";
-  const unit = raw.unit === "goal" ? "goal" : "hrs";
+  const unit = raw.unit === "goal" ? "goal" : raw.unit === "orders" ? "orders" : "hrs";
   const sameRaw = Number(raw.sameHours);
   const sameHours = Number.isFinite(sameRaw) ? sameRaw : DEFAULT_WEEK_HOURS;
   const goalRaw = Number(String(raw.sameGoal ?? "").toString().replace(/^\$/, ""));
   const sameGoal = Number.isFinite(goalRaw) ? goalRaw : 100;
+  const ordersRaw = Number(raw.sameOrders);
+  const sameOrders = Number.isFinite(ordersRaw) ? ordersRaw : 10;
   const dayHours = {};
   const dayGoals = {};
+  const dayOrders = {};
   if (raw.dayHours && typeof raw.dayHours === "object") {
     for (const [key, value] of Object.entries(raw.dayHours)) {
       const n = Number(value);
@@ -65,7 +71,13 @@ export function normalizeWeekPlan(raw = {}) {
       if (Number.isFinite(n)) dayGoals[key] = n;
     }
   }
-  return { days, start, hoursMode, unit, sameHours, sameGoal, dayHours, dayGoals, built: Boolean(raw.built) };
+  if (raw.dayOrders && typeof raw.dayOrders === "object") {
+    for (const [key, value] of Object.entries(raw.dayOrders)) {
+      const n = Number(value);
+      if (Number.isFinite(n)) dayOrders[key] = n;
+    }
+  }
+  return { days, start, hoursMode, unit, sameHours, sameGoal, sameOrders, dayHours, dayGoals, dayOrders, built: Boolean(raw.built) };
 }
 
 export function loadWeekPlan() {
@@ -151,6 +163,15 @@ export function hoursForDate(plan, isoDate) {
     return parsed.hours ?? 0;
   }
   return prefs.sameHours;
+}
+
+export function ordersForDate(plan, isoDate) {
+  const prefs = normalizeWeekPlan(plan);
+  if (prefs.hoursMode === "custom") {
+    const n = Number(prefs.dayOrders[isoDate]);
+    return Number.isFinite(n) ? n : 0;
+  }
+  return prefs.sameOrders;
 }
 
 export function goalForDate(plan, isoDate) {
@@ -255,9 +276,10 @@ export function weekDayLines(plan, options = {}) {
   if (stretches.length < 2 || !plan.split) {
     const leg = stretches[0];
     const name = scooterName(leg, opts.scooter.shortName);
+    const orderBit = leg.orders != null ? ` · ~${Math.round(leg.orders)} orders` : "";
     return {
       kit: "1 scooter",
-      lines: [`${spacedWhen(Date.parse(leg.start), Date.parse(leg.end))} · ${hourText(leg.hours)}${name ? ` · ${name}` : ""}`],
+      lines: [`${spacedWhen(Date.parse(leg.start), Date.parse(leg.end))} · ${hourText(leg.hours)}${name ? ` · ${name}` : ""}${orderBit}`],
     };
   }
   const recharge = opts.mode === "recharge";
@@ -273,9 +295,9 @@ export function weekDayLines(plan, options = {}) {
   return {
     kit: recharge ? "1 scooter · recharge" : "2 scooters",
     lines: [
-      `Leg 1 · ${name1} · ${spacedWhen(Date.parse(leg1.start), Date.parse(leg1.end))} (${hourText(leg1.hours)})`,
+      `Leg 1 · ${name1}${leg1.orders != null ? ` · ~${Math.round(leg1.orders)} orders` : ""} · ${spacedWhen(Date.parse(leg1.start), Date.parse(leg1.end))} (${hourText(leg1.hours)})`,
       `${breakLabel} · ${spacedWhen(gapStart, gapEnd)}${phoneBit}`,
-      `Leg 2 · ${name2} · ${spacedWhen(Date.parse(leg2.start), Date.parse(leg2.end))} (${hourText(leg2.hours)})`,
+      `Leg 2 · ${name2}${leg2.orders != null ? ` · ~${Math.round(leg2.orders)} orders` : ""} · ${spacedWhen(Date.parse(leg2.start), Date.parse(leg2.end))} (${hourText(leg2.hours)})`,
     ],
   };
 }
@@ -301,8 +323,8 @@ function emptyDay(isoDate, hours, looseness, why) {
   };
 }
 
-export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoal, dayHours, dayGoals, ctx, shifts, options } = {}) {
-  const prefs = normalizeWeekPlan({ days, start, hoursMode, unit, sameHours, sameGoal, dayHours, dayGoals });
+export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoal, sameOrders, dayHours, dayGoals, dayOrders, ctx, shifts, options } = {}) {
+  const prefs = normalizeWeekPlan({ days, start, hoursMode, unit, sameHours, sameGoal, sameOrders, dayHours, dayGoals, dayOrders });
   const dates = scheduledDates(now, prefs.days, prefs.start);
   const pace = milesPaceFromShifts(shifts);
   const origin = now instanceof Date ? now : new Date();
@@ -312,11 +334,13 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
   let payHigh = 0;
   let anyLoose = false;
   const goalMode = prefs.unit === "goal";
+  const ordersMode = prefs.unit === "orders";
   const outUntil = options?.outUntil || "23:59";
 
   for (const isoDate of dates) {
-    const hours = goalMode ? 0 : hoursForDate(prefs, isoDate);
+    const hours = goalMode || ordersMode ? 0 : hoursForDate(prefs, isoDate);
     const goal = goalMode ? goalForDate(prefs, isoDate) : 0;
+    const orderGoal = ordersMode ? ordersForDate(prefs, isoDate) : 0;
     const bounds = dayBounds(origin, isoDate, undefined, outUntil);
     const offset = daysFromToday(origin, isoDate);
     const looseness = forecastLooseness(offset + 1);
@@ -328,13 +352,13 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
     }
     if (looseness.show) anyLoose = true;
 
-    if ((!goalMode && hours <= 0) || (goalMode && goal <= 0)) {
+    if ((!goalMode && !ordersMode && hours <= 0) || (goalMode && goal <= 0) || (ordersMode && orderGoal <= 0)) {
       rows.push(emptyDay(isoDate, 0, looseness, "Day off"));
       continue;
     }
 
     if (bounds.start.getTime() >= bounds.end.getTime() - 10 * 60000) {
-      rows.push(emptyDay(isoDate, goalMode ? goal : hours, looseness, bounds.today ? "Too late today" : "Not enough time left today"));
+      rows.push(emptyDay(isoDate, ordersMode ? orderGoal : goalMode ? goal : hours, looseness, bounds.today ? "Too late today" : "Not enough time left today"));
       continue;
     }
 
@@ -345,7 +369,17 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       dayOptions.phonePct = 100;
     }
     let plan;
-    if (goalMode) {
+    if (ordersMode) {
+      plan = recommendOrders({
+        now: origin,
+        orders: orderGoal,
+        ctx: { ...(ctx || {}), now: origin },
+        options: dayOptions,
+        start: bounds.start,
+        end: bounds.end,
+        today: bounds.today,
+      });
+    } else if (goalMode) {
       plan = recommendGoal({
         now: origin,
         goal,
@@ -354,15 +388,16 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
         options: dayOptions,
         start: bounds.start,
         end: bounds.end,
+        today: bounds.today,
       });
     } else {
       const slots = buildSlots(bounds.start, bounds.end, { ...(ctx || {}), now: origin });
       const planNow = bounds.today ? origin : null;
       plan = planDayHours(slots, hours, pace, planNow, dayOptions);
     }
-    if (goalMode) {
+    if (goalMode || ordersMode) {
       if (!plan.ok || !(plan.stretches || []).length) {
-        rows.push(emptyDay(isoDate, goal, looseness, plan.error || plan.summary || "No rideable window that day."));
+        rows.push(emptyDay(isoDate, ordersMode ? orderGoal : goal, looseness, plan.error || plan.summary || "No rideable window that day."));
         continue;
       }
     } else if (!coversAsk(plan, hours) && !(plan.stretches || []).length) {
@@ -371,9 +406,9 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       continue;
     }
 
-    const score = Math.round(goalMode ? plan.score : weightedScore(plan));
+    const score = Math.round(goalMode || ordersMode ? plan.score : weightedScore(plan));
     const band = bandFor(score);
-    const money = goalMode
+    const money = goalMode || ordersMode
       ? (() => {
         const extra = looseness.extraPerHour * (plan.plannedHours || 0);
         const low = Math.max(0, Math.round((plan.earnedLow || 0) - extra));
@@ -381,7 +416,7 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
         return { low, high, label: `~$${low}–$${high}` };
       })()
       : moneyFromPlan(plan, looseness.extraPerHour);
-    const windows = goalMode
+    const windows = goalMode || ordersMode
       ? (plan.stretches || []).map((stretch) => ({
         start: stretch.start,
         end: stretch.end,
@@ -400,13 +435,13 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       date: isoDate,
       label: dayLabel(isoDate),
       hours: planned,
-      asked: goalMode ? goal : hours,
+      asked: ordersMode ? orderGoal : goalMode ? goal : hours,
       goal: goalMode ? goal : null,
-      goalChip: goalMode ? plan.goalChip : "",
-      cap: goalMode ? plan.cap : "",
+      goalChip: goalMode || ordersMode ? plan.goalChip : "",
+      cap: goalMode || ordersMode ? plan.cap : "",
       off: false,
-      ok: goalMode ? Boolean(plan.reached) : coversAsk(plan, hours),
-      error: goalMode ? (plan.cap || "") : (coversAsk(plan, hours) ? "" : (plan.summary || "")),
+      ok: goalMode || ordersMode ? Boolean(plan.reached) : coversAsk(plan, hours),
+      error: goalMode || ordersMode ? (plan.cap || "") : (coversAsk(plan, hours) ? "" : (plan.summary || "")),
       windows,
       when: windows.map((win) => win.when).join(" + ") || plan.summary || "",
       score,

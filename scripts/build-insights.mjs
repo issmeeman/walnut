@@ -436,6 +436,7 @@ const rows = dashCsv.map((d) => {
     minute: minuteOf(d.start),
     part: daypart(hour),
     pay,
+    deliveries: Number(d.deliveries) || 0,
     dash,
     active,
     tasks: Number(d.tasks),
@@ -629,6 +630,24 @@ const fitPoints = rows
   .filter((r) => Number.isFinite(r.score) && r.dash > 0)
   .map((r) => ({ score: r.score, rate: r.dashHr }));
 const scoreFit = fitScore(fitPoints);
+function percentile(values, p) {
+  const xs = values.filter((n) => Number.isFinite(n)).slice().sort((a, b) => a - b);
+  if (!xs.length) return null;
+  const i = (xs.length - 1) * p;
+  const lo = Math.floor(i);
+  const hi = Math.min(xs.length - 1, lo + 1);
+  return xs[lo] * (1 - (i - lo)) + xs[hi] * (i - lo);
+}
+const deliveryPays = rows.filter((r) => r.deliveries > 0).map((r) => r.pay / r.deliveries);
+const deliveryCount = rows.reduce((sum, r) => sum + r.deliveries, 0);
+const deliveryPay = rows.reduce((sum, r) => sum + r.pay, 0);
+const deliveryStats = {
+  avgPay: round2(deliveryCount ? deliveryPay / deliveryCount : 9.92),
+  lowPay: round2(percentile(deliveryPays, 0.25) ?? 8.21),
+  highPay: round2(percentile(deliveryPays, 0.75) ?? 12.6),
+  deliveries: deliveryCount,
+  dashes: rows.length,
+};
 const payload = {
   generatedFrom: { dashes: rows.length, first: dates[0], last: dates[dates.length - 1] },
   baseline: {
@@ -646,12 +665,13 @@ const payload = {
     missing: rows.filter((r) => !r.hasWeather).length,
   },
   scoreFit,
+  deliveryStats,
   payKeep: 0.76,
   cards,
   audit,
 };
 
-const client = { cards, scoreFit, payKeep: 0.76 };
+const client = { cards, scoreFit, deliveryStats, payKeep: 0.76 };
 writeFileSync(join(root, "data", "insights.json"), `${JSON.stringify(payload, null, 2)}\n`);
 writeFileSync(
   join(root, "js", "insights-data.js"),

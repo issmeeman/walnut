@@ -4,6 +4,7 @@ import {
   PHONE_DASH_HOURS,
   departureBatteryPct,
   endOfDashDay,
+  outUntilLabel,
   phoneAfterBreakCharge,
   phoneAfterDash,
   phoneRuntimeHours,
@@ -47,23 +48,25 @@ export function goalRates(score) {
 export function loadDashGoalPrefs() {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(DASH_GOAL_KEY) : null;
-    if (!raw) return { unit: "hrs", hours: "", goal: "100" };
+    if (!raw) return { unit: "hrs", hours: "", goal: "100", orders: "10" };
     const parsed = JSON.parse(raw);
     return {
-      unit: parsed.unit === "goal" ? "goal" : "hrs",
+      unit: parsed.unit === "goal" ? "goal" : parsed.unit === "orders" ? "orders" : "hrs",
       hours: parsed.hours ?? "",
       goal: parsed.goal ?? "100",
+      orders: parsed.orders ?? "10",
     };
   } catch {
-    return { unit: "hrs", hours: "", goal: "100" };
+    return { unit: "hrs", hours: "", goal: "100", orders: "10" };
   }
 }
 
 export function saveDashGoalPrefs(prefs) {
   const next = {
-    unit: prefs?.unit === "goal" ? "goal" : "hrs",
+    unit: prefs?.unit === "goal" ? "goal" : prefs?.unit === "orders" ? "orders" : "hrs",
     hours: prefs?.hours ?? "",
     goal: prefs?.goal ?? "100",
+    orders: prefs?.orders ?? "10",
   };
   try {
     if (typeof localStorage !== "undefined") localStorage.setItem(DASH_GOAL_KEY, JSON.stringify(next));
@@ -351,7 +354,7 @@ function publicStretch(win) {
   };
 }
 
-function describeGoal(win, slots, goal, opts, now, pace) {
+function describeGoal(win, slots, goal, opts, now, pace, meta = {}) {
   const reached = Boolean(win?.reached);
   const stretches = win.split ? [publicStretch(win.leg1), publicStretch(win.leg2)] : [publicStretch(win)];
   const hours = win.hours;
@@ -410,13 +413,14 @@ function describeGoal(win, slots, goal, opts, now, pace) {
       text: `Home · ${spanPhrase(win.leg1.endMs, win.leg2.startMs)}`,
     });
   }
+  const cutoff = meta.cutoff || outUntilLabel(opts.outUntil);
+  const bestWord = meta.today === false ? "Best that day" : "Best today";
   let cap = "";
   if (!reached) {
-    const bestPay = moneyLabel(earnedLow, earnedHigh);
     cap = opts.mode === "one"
-      ? `Best tonight: ${bestPay}. Switch to 2nd scooter for $${goal}.`
-      : `Best tonight: ${bestPay}. Not enough hours left before 11:59 PM.`;
-    lines.push({ kind: "need", tag: "GOAL CAP", text: `Best tonight: ${bestPay}`, detail: cap, reason: cap });
+      ? `Switch to 2nd scooter or Recharge same for $${goal}.`
+      : `Not enough hours left before ${cutoff}.`;
+    lines.push({ kind: "need", tag: "GOAL CAP", text: bestWord, detail: cap, reason: cap });
   }
   return {
     ok: true,
@@ -433,7 +437,7 @@ function describeGoal(win, slots, goal, opts, now, pace) {
     ],
     summary: reached
       ? `${when} · ${hourLabel(hours)}`
-      : `Best tonight: ${moneyLabel(earnedLow, earnedHigh)}`,
+      : bestWord,
     plannedHours: hours,
     clockHours: win.split ? (win.leg2.endMs - win.leg1.startMs) / 3600000 : hours,
     activeHours: hours,
@@ -452,20 +456,21 @@ function describeGoal(win, slots, goal, opts, now, pace) {
   };
 }
 
-export function recommendGoal({ now, goal, ctx, shifts, options, start = null, end = null } = {}) {
+export function recommendGoal({ now, goal, ctx, shifts, options, start = null, end = null, today = true } = {}) {
   const parsed = parseGoalDollars(goal);
   const optsPreview = normalizeDashOptions(options);
   const dayEnd = end || endOfDashDay(now, undefined, optsPreview.outUntil);
   const origin = start || now;
+  const cutoff = outUntilLabel(optsPreview.outUntil);
   const base = { remainingHours: Math.max(0, (dayEnd.getTime() - origin.getTime()) / 3600000), end: dayEnd.toISOString(), stretches: [], lines: [], notes: [], plannedHours: 0, goal: true };
   if (parsed.error) return { ok: false, ...base, error: parsed.error };
   if (base.remainingHours < 0.25) {
-    return { ok: false, ...base, error: "There isn't time left before 11:59 PM for a dollar goal." };
+    return { ok: false, ...base, error: `There isn't time left before ${cutoff} for a dollar goal.` };
   }
   const opts = normalizeDashOptions(options);
   const pace = milesPaceFromShifts(shifts);
   const slots = buildQuarterSlots(origin, dayEnd, { ...(ctx || {}), now });
-  if (!slots.length) return { ok: false, ...base, error: "No rideable quarter-hours left before 11:59 PM." };
+  if (!slots.length) return { ok: false, ...base, error: `No rideable quarter-hours left before ${cutoff}.` };
 
   const maxOne = opts.phoneDashHours;
   let win = bestOneTrip(slots, parsed.dollars, pace, opts, start ? null : now, maxOne);
@@ -473,8 +478,8 @@ export function recommendGoal({ now, goal, ctx, shifts, options, start = null, e
     const split = bestSplit(slots, parsed.dollars, pace, opts, start ? null : now);
     win = betterWindow(win, split);
   }
-  if (!win) return { ok: false, ...base, error: "No rideable window left before the Out until cutoff." };
-  const plan = describeGoal(win, slots, parsed.dollars, opts, start ? null : now, pace);
+  if (!win) return { ok: false, ...base, error: `No rideable window left before ${cutoff}.` };
+  const plan = describeGoal(win, slots, parsed.dollars, opts, start ? null : now, pace, { today, cutoff });
   if (opts.mode === "one" && !plan.reached) {
     const split = bestSplit(slots, parsed.dollars, pace, { ...opts, mode: "swap", spareBatteryPct: opts.spareBatteryPct ?? 100 }, start ? null : now);
     if (split?.reached) {
