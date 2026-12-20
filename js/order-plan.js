@@ -206,7 +206,7 @@ function describe(win, need, opts, meta) {
   const rate = hours > 0 ? orders / hours : 3.5;
   const hoursLow = Math.max(0.3, Math.round((need / Math.max(rate * 1.12, 2.2)) * 10) / 10);
   const hoursHigh = Math.max(hoursLow, Math.round((need / Math.max(rate * 0.82, 1.6)) * 10) / 10);
-  const reached = Boolean(win.reached) || orders >= need - 0.2;
+  const reached = orders >= need - 0.05;
   const shownOrders = reached ? need : Math.max(0, Math.round(orders * 10) / 10);
   const stretches = win.split
     ? [win.leg1, win.leg2].map((leg) => ({
