@@ -6,6 +6,7 @@ import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.js";
 import { recommendDash } from "./recommend.js";
+import { SCOOTERS, scooterById } from "./scooters.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
@@ -221,6 +222,7 @@ function recompute() {
       hours: state.dashHours,
       ctx,
       shifts: state.log.shifts,
+      options: dashOptions(),
     });
   }
   paint();
@@ -388,10 +390,22 @@ function renderNow() {
   `;
 }
 
+function dashOptions() {
+  const settings = state.log.settings || {};
+  return {
+    mode: settings.dashMode === "recharge" ? "recharge" : "swap",
+    scooterId: settings.scooterId || "gt06",
+    phoneCharge: settings.phoneCharge !== false,
+    phoneChargeMin: Number(settings.phoneChargeMin) > 0 ? Number(settings.phoneChargeMin) : 45,
+  };
+}
+
 function dashHtml() {
   const value = state.dashHours ?? "";
   const plan = state.dashPlan;
-  let body = `<p class="tiny">One window before 11:59 PM, the same hours as the chart.</p>`;
+  const opts = dashOptions();
+  const scooter = scooterById(opts.scooterId);
+  let body = `<p class="tiny">Active dash hours before 11:59 PM. A long ask can split into two legs around a real home turnaround.</p>`;
   if (plan && !plan.ok) body = `<p class="err" role="alert">${esc(plan.error)}</p>`;
   else if (plan?.ok) body = dashPlanHtml(plan);
   return `<section class="block dash-rec" aria-label="Dash recommender">
@@ -402,18 +416,32 @@ function dashHtml() {
       </label>
       <button class="primary" type="submit">Plan it</button>
     </form>
+    <div class="dash-modes" role="group" aria-label="Scooter turnaround">
+      <button type="button" class="dash-mode${opts.mode === "swap" ? " on" : ""}" data-action="dash-mode" data-mode="swap" aria-pressed="${opts.mode === "swap" ? "true" : "false"}">2nd scooter</button>
+      <button type="button" class="dash-mode${opts.mode === "recharge" ? " on" : ""}" data-action="dash-mode" data-mode="recharge" aria-pressed="${opts.mode === "recharge" ? "true" : "false"}">Recharge same</button>
+    </div>
+    <label class="check dash-phone">
+      <span>Phone charge · ${esc(String(opts.phoneChargeMin))} min</span>
+      <input id="dash-phone" type="checkbox" data-setting="phoneCharge"${opts.phoneCharge ? " checked" : ""}>
+    </label>
+    <p class="tiny dash-scooter-line">${esc(scooter.name)} · ${opts.mode === "swap" ? "charged scooter waiting at home" : `full charge about ${scooter.fullChargeHours} hr`}</p>
     ${body}
   </section>`;
 }
 
 function dashPlanHtml(plan) {
   const summary = plan.summary ? `<p class="dash-summary">${esc(plan.summary)}</p>` : "";
+  const totals = plan.split
+    ? `<p class="dash-totals">${esc(`${formatPlanHours(plan.activeHours)} dashing · ${formatPlanHours(plan.clockHours)} on the clock`)}</p>`
+    : plan.plannedHours
+      ? `<p class="dash-totals">${esc(`${formatPlanHours(plan.activeHours || plan.plannedHours)} dashing`)}</p>`
+      : "";
   const items = (plan.lines || []).map((line) => {
     if (line.kind === "go") {
-      return `<li><b>${esc(line.text)}</b><span class="when">${esc(line.detail || "")}</span>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+      return `<li class="leg"><b>${esc(line.text)}</b><span class="when">${esc(line.detail || "")}</span>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
     }
-    if (line.kind === "charge") {
-      return `<li class="charge"><b>${esc(line.text)}</b>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+    if (line.kind === "turnaround" || line.kind === "charge") {
+      return `<li class="charge"><b>${esc(line.text)}</b>${line.detail ? `<span class="when">${esc(line.detail)}</span>` : ""}${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
     }
     if (line.kind === "skip" || line.kind === "empty") {
       return `<li class="skip"><b>${esc(line.text)}</b>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
@@ -422,7 +450,16 @@ function dashPlanHtml(plan) {
   }).join("");
   const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
   const notes = (plan.notes || []).map((note) => `<p class="tiny dash-note">${esc(note)}</p>`).join("");
-  return `${summary}${list}${notes}`;
+  return `${summary}${totals}${list}${notes}`;
+}
+
+function formatPlanHours(hours) {
+  const mins = Math.max(0, Math.round(Number(hours) * 60));
+  const hh = Math.floor(mins / 60);
+  const mm = mins % 60;
+  if (hh <= 0) return `${mm} min`;
+  if (mm === 0) return hh === 1 ? "1 hour" : `${hh} hours`;
+  return `${hh} hr ${mm} min`;
 }
 
 const SKY_THEME = { night: "#070b16", dawn: "#2a2444", day: "#1a4f86", golden: "#3a4038", dusk: "#241c28" };
@@ -1112,6 +1149,12 @@ function renderScooter() {
     </div>
     <section class="block">
       <h2>Pack</h2>
+      <label>This scooter
+        <select data-setting="scooterId">
+          ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${(state.log.settings.scooterId || "gt06") === row.id ? " selected" : ""}>${esc(row.name)}</option>`).join("")}
+        </select>
+      </label>
+      <p class="tiny">${esc(scooterById(state.log.settings.scooterId).chargeNote)} Range still uses the mild-day pack below, with the same cold and wind cut as the rest of Walnut.</p>
       <label>Mild-day range, miles
         <input type="number" min="5" max="60" step="1" data-setting="usualRangeMi" value="${esc(String(state.log.settings.usualRangeMi || 18))}">
       </label>
@@ -1745,6 +1788,11 @@ function bind() {
       window.scrollTo(0, 0);
     } else if (action === "refresh") {
       await refreshNow();
+    } else if (action === "dash-mode") {
+      state.log.settings.dashMode = el.dataset.mode === "recharge" ? "recharge" : "swap";
+      saveLog(state.log);
+      if (state.dashAsked) recompute();
+      else renderNow();
     } else if (action === "dismiss-dry") {
       const iso = zonedParts(state.clock).isoDate;
       state.log.settings.dryDismissed = { id: el.dataset.id, on: iso };
@@ -1846,6 +1894,17 @@ function bind() {
         saveLog(state.log);
         recompute();
       }
+    }
+    if (t.dataset.setting === "scooterId") {
+      state.log.settings.scooterId = scooterById(t.value).id;
+      saveLog(state.log);
+      recompute();
+    }
+    if (t.dataset.setting === "phoneCharge" || t.id === "dash-phone") {
+      state.log.settings.phoneCharge = Boolean(t.checked);
+      saveLog(state.log);
+      if (state.dashAsked) recompute();
+      else renderNow();
     }
     if (t.dataset.alert) {
       const key = t.dataset.alert;

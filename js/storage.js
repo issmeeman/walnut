@@ -11,6 +11,10 @@ export function defaultLog() {
     cvs: [],
     settings: {
       usualRangeMi: 18,
+      scooterId: "gt06",
+      dashMode: "swap",
+      phoneCharge: true,
+      phoneChargeMin: 45,
       alerts: { ...DEFAULT_PREFS },
       dryDismissed: null,
     },
@@ -55,6 +59,10 @@ export function loadLog() {
       cvs: Array.isArray(parsed.cvs) ? parsed.cvs.filter((row) => row?.date && Number.isFinite(row.count)) : [],
       settings: {
         usualRangeMi: Number(parsed.settings?.usualRangeMi) || 18,
+        scooterId: parsed.settings?.scooterId || "gt06",
+        dashMode: parsed.settings?.dashMode === "recharge" ? "recharge" : "swap",
+        phoneCharge: parsed.settings?.phoneCharge !== false,
+        phoneChargeMin: Number(parsed.settings?.phoneChargeMin) > 0 ? Number(parsed.settings.phoneChargeMin) : 45,
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },
         dryDismissed: parsed.settings?.dryDismissed || null,
       },
