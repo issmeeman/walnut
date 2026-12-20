@@ -16,6 +16,9 @@ import {
   milesPaceFromShifts,
   planFromSlots,
   recommendDash,
+  leftoverBatteryPct,
+  remainingChargeMinutes,
+  safeMilesAtBattery,
   safeMilesFor,
   turnaroundFor,
   usableMilesFor,
@@ -106,6 +109,24 @@ test("safe scooter range stays under the 25-mile pack", () => {
   assert.equal(usableMilesFor(0.8), 15);
 });
 
+test("battery percent scales range and remaining charge time", () => {
+  assert.equal(remainingChargeMinutes(100, 6.5), 0);
+  assert.equal(remainingChargeMinutes(60, 6.5), 156);
+  assert.equal(remainingChargeMinutes(0, 6.5), 390);
+  assert.equal(safeMilesAtBattery(1, 60), 12);
+  assert.equal(usableMilesFor(1, 60), 11);
+  assert.ok(usableMilesFor(1, 60) < usableMilesFor(1, 100));
+  const start = at(2026, 12, 18, 12, 0);
+  const slots = halfHours(start, 16, 80);
+  const pace = { measured: true, mph: 8, n: 6, note: "measured" };
+  const full = planFromSlots(slots, 1, pace, start, { mode: "swap", batteryPct: 100, phoneCharge: false });
+  const low = planFromSlots(slots, 1, { measured: true, mph: 4, n: 6, note: "measured" }, start, { mode: "swap", batteryPct: 40, phoneCharge: false });
+  assert.equal(full.split, false);
+  assert.ok(low.stretches[0], low.summary);
+  assert.ok(low.stretches[0].safeMiles < full.stretches[0].safeMiles);
+  assert.ok(low.stretches[0].usableMiles <= 8.1, `usable ${low.stretches[0].usableMiles}`);
+});
+
 test("saved dashes without miles use a labeled assumption", () => {
   const none = milesPaceFromShifts([]);
   assert.equal(none.measured, false);
@@ -177,10 +198,11 @@ test("four hours with a second scooter splits around phone charge and stairs", (
   assert.equal(plan.lines.filter((line) => line.kind === "go").length, 2);
   const turnaround = plan.lines.find((line) => line.kind === "turnaround");
   assert.ok(turnaround, "missing home turnaround");
-  assert.match(turnaround.text, /55 min|Home turnaround/);
-  assert.match(turnaround.reason, /45 min phone charge/);
-  assert.match(turnaround.reason, /10 min stairs/);
-  assert.match(turnaround.reason, /swap/i);
+  assert.match(turnaround.text, /Home ·/);
+  assert.match(turnaround.reason, /45m phone/);
+  assert.match(turnaround.reason, /10m stairs\/ride/);
+  assert.match(turnaround.reason, /Swap scooter/);
+  assert.match(plan.summary, /2 legs · 4 hr dashing/);
   assert.ok(plan.stretches[0].hours >= 0.99, `leg 1 ${plan.stretches[0].hours}`);
   assert.ok(plan.stretches[1].hours >= 0.99, `leg 2 ${plan.stretches[1].hours}`);
   const gapMin = (Date.parse(plan.stretches[1].start) - Date.parse(plan.stretches[0].end)) / 60000;
@@ -203,12 +225,14 @@ test("recharging the same scooter splits the day around a full charge", () => {
   assert.equal(plan.split, true, plan.summary);
   assert.equal(plan.stretches.length, 2);
   const gapHours = (Date.parse(plan.stretches[1].start) - Date.parse(plan.stretches[0].end)) / 3600000;
-  const need = scooterById("gt06").fullChargeHours + STAIRS_TURNAROUND_MIN / 60;
+  const leftover = leftoverBatteryPct(100, plan.stretches[0].miles, plan.stretches[0].usableMiles);
+  const need = remainingChargeMinutes(leftover, scooterById("gt06").fullChargeHours) / 60 + STAIRS_TURNAROUND_MIN / 60;
   assert.ok(gapHours >= need - 0.05, `gap ${gapHours} need ${need}`);
+  assert.ok(need < scooterById("gt06").fullChargeHours + STAIRS_TURNAROUND_MIN / 60 || leftover <= 5);
   const turnaround = plan.lines.find((line) => line.kind === "turnaround");
-  assert.match(`${turnaround.text} ${turnaround.reason}`, /full recharge/i);
+  assert.match(`${turnaround.text} ${turnaround.reason}`, /Recharge GT06/);
   assert.match(plan.notes.join(" "), /6\.5|6 to 7/);
-  assert.ok(plan.clockHours > 4 + 6, `clock ${plan.clockHours}`);
+  assert.ok(plan.clockHours > 4 + 3, `clock ${plan.clockHours}`);
 });
 
 test("a full recharge that cannot finish before 11:59 PM falls back to one battery", () => {
@@ -225,8 +249,8 @@ test("a full recharge that cannot finish before 11:59 PM falls back to one batte
   });
   assert.equal(plan.split, false);
   assert.equal(plan.fallback, "one-battery");
-  assert.match(`${plan.summary} ${plan.lines.map((line) => line.text).join(" ")}`, /does not fit before 11:59 PM/);
-  assert.match(`${plan.summary} ${plan.lines.map((line) => `${line.text} ${line.reason || ""}`).join(" ")}`, /1-battery|one battery|Best 1-battery/i);
+  assert.match(`${plan.summary} ${plan.lines.map((line) => line.text).join(" ")}`, /won't fit before 11:59 PM/);
+  assert.match(`${plan.summary} ${plan.lines.map((line) => `${line.text} ${line.reason || ""}`).join(" ")}`, /1 battery/i);
   assert.ok(plan.plannedHours > 0.9, `planned ${plan.plannedHours}`);
   assert.ok(plan.plannedHours < 3.6, `one battery should be shorter than 4 hours, got ${plan.plannedHours}`);
   assert.ok(Date.parse(plan.stretches[0].end) <= end.getTime() + 1000);
@@ -343,7 +367,7 @@ test("a real Friday plan stays inside today and prefers later hours", () => {
   const open = zonedParts(new Date(plan.stretches[0].start)).hour;
   assert.ok(open >= 16, `opened at ${open}`);
   assert.match(plan.notes.join(" "), /not a measured pace/);
-  assert.match(plan.summary, /11:59 PM/);
+  assert.match(plan.summary, /1 leg · 2 hr dashing|2 legs/);
 });
 
 test("gusts that stop the ride are left out of the plan", () => {
@@ -376,7 +400,7 @@ test("a wind caution on the recommended hours names the reason", () => {
   const windy = { ...clear, tempF: 50, windMph: 22, gustMph: 24, text: "Breezy" };
   const plan = recommendDash({ now, hours: 1, ctx: ctxAt(now, windy), shifts: [] });
   assert.equal(plan.ok, true, plan.error);
-  const text = plan.lines.map((line) => line.reason || "").join(" ");
+  const text = plan.lines.map((line) => `${line.detail || ""} ${line.reason || ""}`).join(" ");
   assert.match(text, /Wind around 22/);
 });
 
@@ -397,7 +421,7 @@ test("three hours is one continuous window, not separate short dashes", () => {
   assert.ok(plan.stretches[0].score >= 70);
   const open = zonedParts(new Date(plan.stretches[0].start)).hour;
   assert.ok(open >= 17, `opened at ${open}`);
-  assert.match(plan.summary, /One 3-hour leg/);
+  assert.match(plan.summary, /1 leg · 3 hr dashing/);
 });
 
 test("a rough ride is not labeled Good", () => {
@@ -440,6 +464,7 @@ test("the widget is on the Now screen and the shell cache includes it", () => {
   assert.match(app, /recommendDash/);
   assert.match(app, /2nd scooter/);
   assert.match(app, /Recharge same/);
+  assert.match(app, /Assumptions/);
   assert.match(sw, /js\/recommend\.js/);
   assert.match(sw, /js\/scooters\.js/);
   assert.match(sw, new RegExp(SHELL));

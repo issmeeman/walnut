@@ -1,6 +1,6 @@
 import { estOrdersPerHour, scoreAt, bandFor, verdictFor } from "./score.js";
 import { DEFAULT_SCOOTER_ID, formatChargeHours, scooterById } from "./scooters.js";
-import { formatTime, zonedParts, zonedTimeToUtc } from "./time.js";
+import { formatHour, formatTime, zonedParts, zonedTimeToUtc } from "./time.js";
 import { TZ } from "./util.js";
 
 /** Stated pack. The plan never treats all 25 as usable. */
@@ -44,12 +44,6 @@ export function parseDashHours(raw) {
   return { hours: Math.round(n * 100) / 100 };
 }
 
-function hourWord(hours) {
-  const q = Math.round(Number(hours) * 10) / 10;
-  if (Math.abs(q - Math.round(q)) < 0.05) return `${Math.round(q)}-hour`;
-  return `${q}-hour`;
-}
-
 export function formatHours(hours) {
   const q = Math.round(Number(hours) * 10) / 10;
   if (!Number.isFinite(q) || q <= 0) return "0 hours";
@@ -78,6 +72,22 @@ export function formatMinutes(mins) {
   const mm = n % 60;
   if (mm === 0) return hh === 1 ? "1 hour" : `${hh} hours`;
   return `${hh} hour${hh === 1 ? "" : "s"} ${mm} min`;
+}
+
+export function compactHours(hours) {
+  const q = Math.round(Number(hours) * 10) / 10;
+  if (!Number.isFinite(q) || q <= 0) return "0 hr";
+  if (Math.abs(q - Math.round(q)) < 0.05) return `${Math.round(q)} hr`;
+  return `${q} hr`;
+}
+
+export function compactClock(hours) {
+  const mins = Math.max(0, Math.round(Number(hours) * 60));
+  const hh = Math.floor(mins / 60);
+  const mm = mins % 60;
+  if (hh <= 0) return `${mm}m`;
+  if (mm === 0) return `${hh}h`;
+  return `${hh}h ${mm}m`;
 }
 
 function shiftHours(shift) {
@@ -145,9 +155,34 @@ export function safeMilesFor(rangeFactor) {
   return Math.round(Math.min(miles, PACK_MILES - 1) * 10) / 10;
 }
 
+export function clampBatteryPct(value, fallback = 100) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(100, Math.max(0, Math.round(n / 5) * 5));
+}
+
+/** Minutes to reach 100%, linear in the missing charge. */
+export function remainingChargeMinutes(batteryPct, fullChargeHours) {
+  const pct = clampBatteryPct(batteryPct);
+  if (pct >= 100) return 0;
+  const hours = Number(fullChargeHours);
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.round((1 - pct / 100) * hours * 60);
+}
+
+export function chargeReadout(batteryPct, scooter) {
+  const pct = clampBatteryPct(batteryPct);
+  if (pct >= 100) return "Full";
+  return `${pct}% · ${compactClock(remainingChargeMinutes(pct, scooter?.fullChargeHours) / 60)} to full`;
+}
+
+export function safeMilesAtBattery(rangeFactor, batteryPct = 100) {
+  return Math.round(safeMilesFor(rangeFactor) * (clampBatteryPct(batteryPct) / 100) * 10) / 10;
+}
+
 /** Delivery miles left after the 1.0-mile home ↔ 40th & Walnut round trip. */
-export function usableMilesFor(rangeFactor) {
-  return Math.max(0, Math.round((safeMilesFor(rangeFactor) - COMMUTE_ROUND_TRIP_MI) * 10) / 10);
+export function usableMilesFor(rangeFactor, batteryPct = 100) {
+  return Math.max(0, Math.round((safeMilesAtBattery(rangeFactor, batteryPct) - COMMUTE_ROUND_TRIP_MI) * 10) / 10);
 }
 
 export function normalizeDashOptions(raw = {}) {
@@ -163,50 +198,57 @@ export function normalizeDashOptions(raw = {}) {
     phoneCharge,
     phoneChargeMin: phoneCharge ? phoneChargeMin : 0,
     phoneDashHours: phoneCharge ? phoneDashHours : 12,
+    batteryPct: clampBatteryPct(raw.batteryPct, 100),
+    spareBatteryPct: clampBatteryPct(raw.spareBatteryPct, 100),
   };
 }
 
-export function turnaroundFor(options) {
+export function leftoverBatteryPct(startPct, miles, usableMiles) {
+  const start = clampBatteryPct(startPct);
+  if (!(usableMiles > 0)) return 0;
+  const used = Math.min(1, Math.max(0, Number(miles) / usableMiles));
+  return clampBatteryPct(start * (1 - used), 0);
+}
+
+export function turnaroundFor(options, leftoverPct = 0) {
   const opts = normalizeDashOptions(options);
   const phoneMin = opts.phoneChargeMin;
   const stairsMin = STAIRS_TURNAROUND_MIN;
   if (opts.mode === "swap") {
     const minutes = stairsMin + phoneMin;
-    const bits = ["swap to the charged scooter"];
-    if (phoneMin) bits.push(`${phoneMin} min phone charge`);
-    bits.push(`${stairsMin} min stairs and the ride to 40th & Walnut`);
+    const bits = ["Swap scooter"];
+    if (phoneMin) bits.push(`${phoneMin}m phone`);
+    bits.push(`${stairsMin}m stairs/ride`);
+    if (opts.spareBatteryPct < 100) bits.push(`2nd ${chargeReadout(opts.spareBatteryPct, opts.scooter)}`);
     return {
       minutes,
       hours: minutes / 60,
       kind: "swap",
-      why: sentence(bits.join(" · ")),
+      why: bits.join(" · "),
       phoneMin,
       stairsMin,
       rechargeMin: 0,
     };
   }
-  const rechargeMin = Math.round(opts.scooter.fullChargeHours * 60);
+  const startPct = leftoverPct == null ? 0 : clampBatteryPct(leftoverPct, 0);
+  const rechargeMin = remainingChargeMinutes(startPct, opts.scooter.fullChargeHours) || (startPct >= 100 ? 0 : Math.round(opts.scooter.fullChargeHours * 60));
   const homeMin = Math.max(rechargeMin, phoneMin);
   const minutes = stairsMin + homeMin;
-  const bits = [`full recharge of the ${opts.scooter.shortName}, about ${formatChargeHours(opts.scooter.fullChargeHours)}`];
-  if (phoneMin) bits.push(`${phoneMin} min phone charge fits inside that`);
-  bits.push(`${stairsMin} min stairs and the ride`);
+  const chargeLabel = startPct <= 0
+    ? `~${opts.scooter.fullChargeHours}h`
+    : compactClock(rechargeMin / 60);
+  const bits = [`Recharge ${opts.scooter.shortName} (${chargeLabel})`];
+  bits.push(`${stairsMin}m stairs/ride`);
   return {
     minutes,
     hours: minutes / 60,
     kind: "recharge",
-    why: sentence(bits.join(" · ")),
+    why: bits.join(" · "),
     phoneMin,
     stairsMin,
     rechargeMin,
+    leftoverPct: startPct,
   };
-}
-
-function sentence(text) {
-  const trimmed = String(text || "").trim();
-  if (!trimmed) return "";
-  const capped = trimmed[0].toUpperCase() + trimmed.slice(1);
-  return /[.!?]$/.test(capped) ? capped : `${capped}.`;
 }
 
 function clampNum(value, min, max, fallback) {
@@ -321,12 +363,13 @@ function slotsAfter(slots, readyMs) {
   return out;
 }
 
-function windowView(pieces, pace) {
+function windowView(pieces, pace, batteryPct = 100) {
   const hours = pieces.reduce((sum, piece) => sum + piece.take, 0);
   const score = hours ? pieces.reduce((sum, piece) => sum + piece.score * piece.take, 0) / hours : 0;
   const miles = pieces.reduce((sum, piece) => sum + piece.miles, 0);
   const factors = pieces.map((piece) => piece.rangeFactor).filter((n) => Number.isFinite(n));
-  const safeMiles = factors.length ? Math.min(...factors.map((factor) => safeMilesFor(factor))) : SAFE_MILES;
+  const packSafe = factors.length ? Math.min(...factors.map((factor) => safeMilesFor(factor))) : SAFE_MILES;
+  const safeMiles = safeMilesAtBattery(factors.length ? Math.min(...factors) : 1, batteryPct);
   const usableMiles = Math.max(0, Math.round((safeMiles - COMMUTE_ROUND_TRIP_MI) * 10) / 10);
   return {
     pieces,
@@ -336,24 +379,26 @@ function windowView(pieces, pace) {
     score,
     miles,
     safeMiles,
+    packSafeMiles: packSafe,
     usableMiles,
+    batteryPct: clampBatteryPct(batteryPct),
     rangeAdjusted: factors.length > 0 && Math.min(...factors) < 0.9,
     pace,
   };
 }
 
-function growWindow(slots, startIdx, hoursWanted, pace, phoneDashHours) {
+function growWindow(slots, startIdx, hoursWanted, pace, phoneDashHours, batteryPct = 100) {
   const pieces = [];
   let acc = 0;
   let miles = 0;
-  let usable = usableMilesFor(null);
+  let usable = usableMilesFor(null, batteryPct);
   let prevEnd = null;
   const capHours = Math.min(hoursWanted, phoneDashHours);
   for (let j = startIdx; j < slots.length && acc < capHours - 0.02; j++) {
     const slot = slots[j];
     if (prevEnd != null && slot.startMs - prevEnd > 60000) break;
     if (!canRide(slot)) break;
-    usable = Math.min(usable, usableMilesFor(slot.rangeFactor));
+    usable = Math.min(usable, usableMilesFor(slot.rangeFactor, batteryPct));
     const mph = milesPerHour(slot.score, pace);
     const roomHours = mph > 0 ? Math.max(0, (usable - miles) / mph) : capHours - acc;
     const take = Math.min(slot.hours, capHours - acc, roomHours);
@@ -365,13 +410,13 @@ function growWindow(slots, startIdx, hoursWanted, pace, phoneDashHours) {
     if (take + 1e-6 < slot.hours) break;
   }
   if (!pieces.length) return null;
-  return windowView(pieces, pace);
+  return windowView(pieces, pace, batteryPct);
 }
 
-function windowsCovering(slots, hoursWanted, pace, phoneDashHours) {
+function windowsCovering(slots, hoursWanted, pace, phoneDashHours, batteryPct = 100) {
   const found = [];
   for (let i = 0; i < slots.length; i++) {
-    const win = growWindow(slots, i, hoursWanted, pace, phoneDashHours);
+    const win = growWindow(slots, i, hoursWanted, pace, phoneDashHours, batteryPct);
     if (!win) continue;
     if (win.hours < hoursWanted - 0.02) continue;
     if (win.miles > win.usableMiles + 0.05) continue;
@@ -392,8 +437,8 @@ function bestWindow(slots, windows) {
   return pool[0] || null;
 }
 
-function chooseWindow(slots, hoursWanted, pace, phoneDashHours) {
-  return bestWindow(slots, windowsCovering(slots, hoursWanted, pace, phoneDashHours));
+function chooseWindow(slots, hoursWanted, pace, phoneDashHours, batteryPct = 100) {
+  return bestWindow(slots, windowsCovering(slots, hoursWanted, pace, phoneDashHours, batteryPct));
 }
 
 function hourSplits(hoursWanted) {
@@ -407,16 +452,18 @@ function hourSplits(hoursWanted) {
   return splits;
 }
 
-function chooseSplit(slots, hoursWanted, pace, opts, turnaround) {
-  const readyGap = turnaround.minutes * 60000;
+function chooseSplit(slots, hoursWanted, pace, opts) {
   let best = null;
+  const leg2Battery = opts.mode === "swap" ? opts.spareBatteryPct : 100;
   for (const [h1, h2] of hourSplits(hoursWanted)) {
     if (h1 > opts.phoneDashHours + 0.02 || h2 > opts.phoneDashHours + 0.02) continue;
-    const firsts = preferLater(slots, windowsCovering(slots, h1, pace, opts.phoneDashHours));
+    const firsts = preferLater(slots, windowsCovering(slots, h1, pace, opts.phoneDashHours, opts.batteryPct));
     firsts.sort((a, b) => b.score - a.score || a.startMs - b.startMs);
     for (const leg1 of firsts) {
-      const later = slotsAfter(slots, leg1.endMs + readyGap);
-      const leg2 = chooseWindow(later, h2, pace, opts.phoneDashHours);
+      const leftover = leftoverBatteryPct(opts.batteryPct, leg1.miles, leg1.usableMiles);
+      const turnaround = turnaroundFor(opts, leftover);
+      const later = slotsAfter(slots, leg1.endMs + turnaround.minutes * 60000);
+      const leg2 = chooseWindow(later, h2, pace, opts.phoneDashHours, leg2Battery);
       if (!leg2) continue;
       const hours = leg1.hours + leg2.hours;
       const score = (leg1.score * leg1.hours + leg2.score * leg2.hours) / hours;
@@ -437,7 +484,7 @@ function longestOneBattery(slots, pace, opts) {
   let best = null;
   const maxHours = Math.min(opts.phoneDashHours, 8);
   for (let hours = maxHours; hours >= 0.5 - 1e-9; hours = Math.round((hours - HOUR_STEP) * 100) / 100) {
-    const win = chooseWindow(slots, hours, pace, opts.phoneDashHours);
+    const win = chooseWindow(slots, hours, pace, opts.phoneDashHours, opts.batteryPct);
     if (!win) continue;
     if (!best || win.hours > best.hours + 0.02 || (Math.abs(win.hours - best.hours) <= 0.02 && win.score > best.score)) {
       best = win;
@@ -498,19 +545,57 @@ function milesLabel(n) {
   return String(r);
 }
 
-function legReason(win) {
-  const top = win.pieces.reduce((best, piece) => (piece.score > best.score ? piece : best), win.pieces[0]);
-  let reason = top.comparison || top.why || "";
-  if (win.pieces.every((piece) => piece.weatherMissing)) {
-    reason = "No hourly weather, so this is the usual pattern and the calendar.";
-  }
+function notableLeg(win, forcedNow = false) {
+  if (forcedNow) return "Sit this out";
+  const rough = win.pieces.find((piece) => piece.safetyLevel === "poor" || piece.safetyLevel === "stop");
+  if (rough) return rough.safetyReason || "Rough ride";
   const caution = win.pieces.find((piece) => piece.safetyLevel === "caution" && piece.safetyReason);
-  if (caution && !reason.includes(caution.safetyReason)) {
-    const trimmed = reason.trim();
-    const glue = !trimmed || /[.!?]$/.test(trimmed) ? " " : ". ";
-    reason = trimmed ? `${trimmed}${glue}${caution.safetyReason}` : caution.safetyReason;
-  }
-  return reason;
+  if (caution) return caution.safetyReason;
+  if (win.pieces.every((piece) => piece.weatherMissing)) return "No hourly weather";
+  return "";
+}
+
+function packMiles(win) {
+  return Math.round((win.miles + COMMUTE_ROUND_TRIP_MI) * 10) / 10;
+}
+
+function spacedWhen(text) {
+  return String(text || "").replace(/–/g, " – ");
+}
+
+function legDetail(win, extra = "") {
+  const verdict = dashVerdict(win.score, win.pieces);
+  const bits = [`Score ${Math.round(win.score)} (${verdict})`, compactHours(win.hours), `~${milesLabel(packMiles(win))} mi`];
+  if (extra) bits.push(extra);
+  return bits.join(" · ");
+}
+
+function legCard(win, { leg, when, alt = false, forcedNow = false }) {
+  const notable = notableLeg(win, forcedNow);
+  const score = Math.round(win.score);
+  const verdict = dashVerdict(win.score, win.pieces);
+  const band = bandFor(score);
+  return {
+    kind: "go",
+    leg,
+    tag: alt ? "1 BATTERY" : `LEG ${leg}`,
+    when: spacedWhen(when),
+    score,
+    band,
+    verdict,
+    hoursLabel: compactHours(win.hours),
+    milesLabel: `~${milesLabel(packMiles(win))} mi`,
+    chips: [compactHours(win.hours), `~${milesLabel(packMiles(win))} mi`, notable].filter(Boolean),
+    text: `${alt ? "1 battery" : forcedNow ? "Best left" : `Leg ${leg}`} · ${when}`,
+    detail: legDetail(win, notable),
+    reason: notable,
+  };
+}
+
+function planSummary({ split, fallback, activeHours, clockHours }) {
+  if (fallback) return `1 battery · ${compactHours(activeHours)} dashing`;
+  if (split) return `2 legs · ${compactHours(activeHours)} dashing · ${compactClock(clockHours)} total`;
+  return `1 leg · ${compactHours(activeHours)} dashing`;
 }
 
 function rangeNotes(win, pace, opts) {
@@ -519,8 +604,14 @@ function rangeNotes(win, pace, opts) {
   notes.push(
     `Each leg keeps ${milesLabel(COMMUTE_ROUND_TRIP_MI)} mile for the round trip from 312 N 40th St to 40th & Walnut. Delivery range on this plan is about ${milesLabel(win.usableMiles)} of the ${milesLabel(win.safeMiles)}-mile safe range.`,
   );
-  if (win.rangeAdjusted) notes.push(`Cold or wind cuts the safe range to about ${milesLabel(win.safeMiles)} miles on this plan.`);
+  if (win.rangeAdjusted) notes.push(`Cold or wind cuts the safe range to about ${milesLabel(win.packSafeMiles || win.safeMiles)} miles on this plan.`);
   else notes.push("Safe range is 20 miles of the 25-mile pack, leaving about 5 miles to get home.");
+  if (opts.batteryPct < 100) {
+    notes.push(`Leg 1 starts at ${opts.batteryPct}% battery, so its safe range is ${opts.batteryPct}% of the weather-adjusted pack.`);
+  }
+  if (opts.mode === "swap" && opts.spareBatteryPct < 100) {
+    notes.push(`The second scooter starts at ${opts.spareBatteryPct}%, so Leg 2 uses that share of the pack.`);
+  }
   if (opts.phoneCharge) {
     notes.push(`Home stops include a ${opts.phoneChargeMin}-minute iPhone charge. One phone charge is assumed to last about ${formatHours(opts.phoneDashHours)} of dash time.`);
   } else {
@@ -556,7 +647,7 @@ function blockedLine(slots) {
     line: {
       kind: "skip",
       text: `Skip ${spanPhrase(blocked.startMs, blocked.endMs, null)}`,
-      reason: `About ${Math.round(blocked.score)}. ${blocked.reason}`,
+      reason: blocked.reason,
     },
   };
 }
@@ -591,22 +682,7 @@ function describeSingle(win, slots, asked, pace, now, opts, extra = {}) {
   const startsNow = nowMs != null && win.startMs - nowMs < 60000;
   const forcedNow = startsNow && sitOut(win.pieces[0]);
   const when = spanPhrase(win.startMs, win.endMs, forcedNow ? null : nowMs);
-  let reason = legReason(win);
-  if (forcedNow) {
-    reason = `The Now screen says sit this one out, about ${Math.round(win.pieces[0].score)}. This is still the only ${hourWord(asked)} block left today. ${reason}`.trim();
-  }
-  const verdict = dashVerdict(win.score, win.pieces);
-  lines.push({
-    kind: "go",
-    leg: 1,
-    text: extra.alt
-      ? `Best 1-battery dash is ${when}`
-      : forcedNow
-        ? `Best block left is ${when}`
-        : `Leg 1 · ${when}`,
-    detail: `About ${Math.round(win.score)} · ${verdict} · ${formatHours(win.hours)}`,
-    reason,
-  });
+  lines.push(legCard(win, { leg: 1, when, alt: Boolean(extra.alt), forcedNow }));
   const skip = blockedLine(slots);
   if (skip.line) lines.push(skip.line);
   if (slots[0] && sitOut(slots[0]) && !startsNow) {
@@ -621,7 +697,7 @@ function describeSingle(win, slots, asked, pace, now, opts, extra = {}) {
     stretches: [publicStretch(win)],
     lines,
     notes,
-    summary: extra.summary || `One ${hourWord(win.hours)} leg, the best block before 11:59 PM.`,
+    summary: extra.summary || planSummary({ split: false, fallback: Boolean(extra.alt), activeHours: win.hours, clockHours: win.hours }),
     plannedHours: win.hours,
     clockHours,
     activeHours: win.hours,
@@ -640,33 +716,24 @@ function describeSplit(split, slots, asked, pace, now, opts) {
   const lines = [];
   const notes = [];
   const firstNow = nowMs != null && leg1.startMs - nowMs < 60000;
-  lines.push({
-    kind: "go",
-    leg: 1,
-    text: `Leg 1 · ${spanPhrase(leg1.startMs, leg1.endMs, firstNow ? nowMs : null)}`,
-    detail: `About ${Math.round(leg1.score)} · ${dashVerdict(leg1.score, leg1.pieces)} · ${formatHours(leg1.hours)}`,
-    reason: `${sentence(legReason(leg1))} About ${milesLabel(leg1.miles)} delivery miles, plus ${milesLabel(COMMUTE_ROUND_TRIP_MI)} mile to and from home.`.trim(),
-  });
+  lines.push(legCard(leg1, { leg: 1, when: spanPhrase(leg1.startMs, leg1.endMs, firstNow ? nowMs : null) }));
   const homeStart = leg1.endMs;
   const homeEnd = leg2.startMs;
   const homeMin = Math.max(turnaround.minutes, Math.round((homeEnd - homeStart) / 60000));
   const waitMin = Math.max(0, homeMin - turnaround.minutes);
-  const homeReason = waitMin >= 8
-    ? `${turnaround.why} Home ${formatMinutes(homeMin)}, including ${formatMinutes(waitMin)} until the next strong block.`
-    : turnaround.why;
+  const homeReason = waitMin >= 8 ? `${turnaround.why} · Waits for ${formatHour(new Date(homeEnd))}` : turnaround.why;
+  const homeWhen = spacedWhen(spanPhrase(homeStart, homeEnd, null));
   lines.push({
     kind: "turnaround",
-    text: `Home turnaround · ${formatMinutes(homeMin)}`,
-    detail: `${formatTime(new Date(homeStart))}–${formatTime(new Date(homeEnd))}`,
+    tag: "HOME BREAK",
+    when: homeWhen,
+    duration: compactClock(homeMin / 60),
+    chips: homeReason.split(" · "),
+    text: `Home · ${spanPhrase(homeStart, homeEnd, null)} (${compactClock(homeMin / 60)})`,
+    detail: homeReason,
     reason: homeReason,
   });
-  lines.push({
-    kind: "go",
-    leg: 2,
-    text: `Leg 2 · ${spanPhrase(leg2.startMs, leg2.endMs, null)}`,
-    detail: `About ${Math.round(leg2.score)} · ${dashVerdict(leg2.score, leg2.pieces)} · ${formatHours(leg2.hours)}`,
-    reason: `${sentence(legReason(leg2))} About ${milesLabel(leg2.miles)} delivery miles, plus ${milesLabel(COMMUTE_ROUND_TRIP_MI)} mile to and from home.`.trim(),
-  });
+  lines.push(legCard(leg2, { leg: 2, when: spanPhrase(leg2.startMs, leg2.endMs, null) }));
   const skip = blockedLine(slots);
   if (skip.line) lines.push(skip.line);
   if (slots[0] && sitOut(slots[0]) && !firstNow) {
@@ -680,12 +747,11 @@ function describeSplit(split, slots, asked, pace, now, opts) {
   const pieces = [...leg1.pieces, ...leg2.pieces];
   const thin = thinNotes(pieces, activeHours);
   notes.push(...thin.notes);
-  const modeWord = opts.mode === "swap" ? "swap scooters" : "recharge the same scooter";
   return {
     stretches: [publicStretch(leg1, { chargeAfter: true }), publicStretch(leg2)],
     lines,
     notes,
-    summary: `Two legs, ${formatHours(activeHours)} of dash time. Home to ${modeWord}, then back out.`,
+    summary: planSummary({ split: true, activeHours, clockHours }),
     plannedHours: activeHours,
     clockHours,
     activeHours,
@@ -720,6 +786,8 @@ function publicOptions(opts) {
     phoneChargeMin: opts.phoneChargeMin,
     phoneDashHours: opts.phoneDashHours,
     fullChargeHours: opts.scooter.fullChargeHours,
+    batteryPct: opts.batteryPct,
+    spareBatteryPct: opts.spareBatteryPct,
   };
 }
 
@@ -746,39 +814,47 @@ function emptyPlan(hoursWanted, pace, slots, why) {
 export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}) {
   const normalized = (slots || []).map(normalizeSlot).filter((slot) => slot.endMs > slot.startMs && slot.hours > 0);
   const usedPace = pace || milesPaceFromShifts([]);
-  const opts = normalizeDashOptions(options);
-  const turnaround = turnaroundFor(opts);
-  const single = chooseWindow(normalized, hoursWanted, usedPace, opts.phoneDashHours);
+  let opts = normalizeDashOptions(options);
+  let planSlots = normalized;
+  if (usableMilesFor(1, opts.batteryPct) <= 0.2) {
+    const delayMin = remainingChargeMinutes(opts.batteryPct, opts.scooter.fullChargeHours);
+    const origin = now instanceof Date ? now.getTime() : planSlots[0]?.startMs;
+    if (origin != null && delayMin > 0) planSlots = slotsAfter(planSlots, origin + delayMin * 60000);
+    opts = { ...opts, batteryPct: 100 };
+  }
+  const single = chooseWindow(planSlots, hoursWanted, usedPace, opts.phoneDashHours, opts.batteryPct);
   if (single) {
-    return { asked: hoursWanted, pace: usedPace, ...describeSingle(single, normalized, hoursWanted, usedPace, now, opts) };
+    return { asked: hoursWanted, pace: usedPace, ...describeSingle(single, planSlots, hoursWanted, usedPace, now, opts) };
   }
 
-  const split = chooseSplit(normalized, hoursWanted, usedPace, opts, turnaround);
+  const split = chooseSplit(planSlots, hoursWanted, usedPace, opts);
   if (split) {
     return { asked: hoursWanted, pace: usedPace, ...describeSplit(split, normalized, hoursWanted, usedPace, now, opts) };
   }
 
-  const one = longestOneBattery(normalized, usedPace, opts);
+  const one = longestOneBattery(planSlots, usedPace, opts);
   if (opts.mode === "recharge") {
-    const why = `A full recharge of the ${opts.scooter.name} takes about ${formatChargeHours(opts.scooter.fullChargeHours)}, plus the home turnaround, and that does not fit before 11:59 PM.`;
+    const why = `Recharge won't fit before 11:59 PM.`;
     if (one) {
-      const alt = describeSingle(one, normalized, one.hours, usedPace, now, opts, {
+      const alt = describeSingle(one, planSlots, one.hours, usedPace, now, opts, {
         alt: true,
-        summary: `${why} Best 1-battery alternative is ${formatHours(one.hours)}.`,
+        summary: planSummary({ split: false, fallback: true, activeHours: one.hours, clockHours: one.hours }),
       });
-      alt.lines.unshift({ kind: "empty", text: why, reason: opts.scooter.chargeNote });
+      alt.lines.unshift({ kind: "empty", text: why });
+      alt.notes.unshift(opts.scooter.chargeNote);
+      alt.notes.unshift(`A full ${opts.scooter.shortName} charge is about ${formatChargeHours(opts.scooter.fullChargeHours)}, plus the home turnaround.`);
       alt.asked = hoursWanted;
       alt.fallback = "one-battery";
       return { asked: hoursWanted, pace: usedPace, ...alt };
     }
-    return emptyPlan(hoursWanted, usedPace, normalized, why);
+    return emptyPlan(hoursWanted, usedPace, planSlots, why);
   }
 
   if (one) {
-    const why = `Two legs with a ${formatMinutes(turnaround.minutes)} home turnaround do not fit before 11:59 PM.`;
-    const alt = describeSingle(one, normalized, one.hours, usedPace, now, opts, {
+    const why = `Two legs won't fit before 11:59 PM.`;
+    const alt = describeSingle(one, planSlots, one.hours, usedPace, now, opts, {
       alt: true,
-      summary: `${why} Best 1-battery alternative is ${formatHours(one.hours)}.`,
+      summary: planSummary({ split: false, fallback: true, activeHours: one.hours, clockHours: one.hours }),
     });
     alt.lines.unshift({ kind: "empty", text: why });
     alt.asked = hoursWanted;
@@ -786,11 +862,11 @@ export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}
     return { asked: hoursWanted, pace: usedPace, ...alt };
   }
 
-  const blocked = findBlocked(normalized);
+  const blocked = findBlocked(planSlots);
   const why = blocked?.reason
     ? `There isn't a rideable dash left today that covers ${formatHours(hoursWanted)}. ${blocked.reason}`
     : `There isn't enough rideable time left today before 11:59 PM for ${formatHours(hoursWanted)}.`;
-  return emptyPlan(hoursWanted, usedPace, normalized, why);
+  return emptyPlan(hoursWanted, usedPace, planSlots, why);
 }
 
 export function recommendDash({ now, hours, ctx, shifts, options } = {}) {

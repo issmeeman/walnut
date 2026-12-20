@@ -5,7 +5,7 @@ import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.js";
-import { recommendDash } from "./recommend.js";
+import { chargeReadout, clampBatteryPct, recommendDash } from "./recommend.js";
 import { SCOOTERS, scooterById } from "./scooters.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
@@ -59,6 +59,7 @@ const state = {
   dashHours: "",
   dashAsked: false,
   dashPlan: null,
+  dashNotesOpen: false,
 };
 
 const THEME = {
@@ -397,6 +398,8 @@ function dashOptions() {
     scooterId: settings.scooterId || "gt06",
     phoneCharge: settings.phoneCharge !== false,
     phoneChargeMin: Number(settings.phoneChargeMin) > 0 ? Number(settings.phoneChargeMin) : 45,
+    batteryPct: clampBatteryPct(settings.batteryPct, 100),
+    spareBatteryPct: clampBatteryPct(settings.spareBatteryPct, 100),
   };
 }
 
@@ -404,8 +407,7 @@ function dashHtml() {
   const value = state.dashHours ?? "";
   const plan = state.dashPlan;
   const opts = dashOptions();
-  const scooter = scooterById(opts.scooterId);
-  let body = `<p class="tiny">Active dash hours before 11:59 PM. A long ask can split into two legs around a real home turnaround.</p>`;
+  let body = "";
   if (plan && !plan.ok) body = `<p class="err" role="alert">${esc(plan.error)}</p>`;
   else if (plan?.ok) body = dashPlanHtml(plan);
   return `<section class="block dash-rec" aria-label="Dash recommender">
@@ -424,42 +426,61 @@ function dashHtml() {
       <span>Phone charge · ${esc(String(opts.phoneChargeMin))} min</span>
       <input id="dash-phone" type="checkbox" data-setting="phoneCharge"${opts.phoneCharge ? " checked" : ""}>
     </label>
-    <p class="tiny dash-scooter-line">${esc(scooter.name)} · ${opts.mode === "swap" ? "charged scooter waiting at home" : `full charge about ${scooter.fullChargeHours} hr`}</p>
+    <label class="dash-scooter-pick">Scooter
+      <select data-setting="scooterId">
+        ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.scooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
+      </select>
+    </label>
+    ${batteryRow("batteryPct", "Battery", opts.batteryPct, scooterById(opts.scooterId))}
+    ${opts.mode === "swap" ? batteryRow("spareBatteryPct", "2nd scooter", opts.spareBatteryPct, scooterById(opts.scooterId)) : ""}
     ${body}
   </section>`;
 }
 
+function batteryRow(key, label, pct, scooter) {
+  return `<label class="dash-batt">
+    <span>${esc(label)}</span>
+    <input type="range" min="0" max="100" step="5" value="${esc(String(pct))}" data-setting="${esc(key)}" aria-label="${esc(label)} percent">
+    <b data-batt-readout="${esc(key)}">${esc(chargeReadout(pct, scooter))}</b>
+  </label>`;
+}
+
 function dashPlanHtml(plan) {
   const summary = plan.summary ? `<p class="dash-summary">${esc(plan.summary)}</p>` : "";
-  const totals = plan.split
-    ? `<p class="dash-totals">${esc(`${formatPlanHours(plan.activeHours)} dashing · ${formatPlanHours(plan.clockHours)} on the clock`)}</p>`
-    : plan.plannedHours
-      ? `<p class="dash-totals">${esc(`${formatPlanHours(plan.activeHours || plan.plannedHours)} dashing`)}</p>`
-      : "";
   const items = (plan.lines || []).map((line) => {
     if (line.kind === "go") {
-      return `<li class="leg"><b>${esc(line.text)}</b><span class="when">${esc(line.detail || "")}</span>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+      const chips = (line.chips || []).map((chip) => `<span>${esc(chip)}</span>`).join("");
+      return `<li class="leg" data-band="${esc(line.band || "okay")}">
+        <div class="dash-card-top">
+          <span class="dash-tag">${esc(line.tag || "LEG")}</span>
+          <span class="dash-score ${esc(line.band || "okay")}">${esc(String(line.score ?? ""))} · ${esc(line.verdict || "")}</span>
+        </div>
+        <b class="dash-when">${esc(line.when || line.text)}</b>
+        ${chips ? `<div class="dash-chips">${chips}</div>` : ""}
+      </li>`;
     }
     if (line.kind === "turnaround" || line.kind === "charge") {
-      return `<li class="charge"><b>${esc(line.text)}</b>${line.detail ? `<span class="when">${esc(line.detail)}</span>` : ""}${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+      const chips = (line.chips || []).map((chip) => `<span>${esc(chip)}</span>`).join("");
+      return `<li class="charge">
+        <div class="dash-card-top">
+          <span class="dash-tag home">${esc(line.tag || "HOME BREAK")}</span>
+          ${line.duration ? `<span class="dash-dur">${esc(line.duration)}</span>` : ""}
+        </div>
+        <b class="dash-when">${esc(line.when || line.text)}</b>
+        ${chips ? `<div class="dash-chips">${chips}</div>` : line.detail ? `<span class="when">${esc(line.detail)}</span>` : ""}
+      </li>`;
     }
     if (line.kind === "skip" || line.kind === "empty") {
-      return `<li class="skip"><b>${esc(line.text)}</b>${line.reason ? `<p>${esc(line.reason)}</p>` : ""}</li>`;
+      return `<li class="skip"><b>${esc(line.text)}</b>${line.reason ? `<span class="when">${esc(line.reason)}</span>` : ""}</li>`;
     }
     return "";
   }).join("");
   const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
-  const notes = (plan.notes || []).map((note) => `<p class="tiny dash-note">${esc(note)}</p>`).join("");
-  return `${summary}${totals}${list}${notes}`;
-}
-
-function formatPlanHours(hours) {
-  const mins = Math.max(0, Math.round(Number(hours) * 60));
-  const hh = Math.floor(mins / 60);
-  const mm = mins % 60;
-  if (hh <= 0) return `${mm} min`;
-  if (mm === 0) return hh === 1 ? "1 hour" : `${hh} hours`;
-  return `${hh} hr ${mm} min`;
+  const notes = (plan.notes || []).map((note) => `<p class="dash-note">${esc(note)}</p>`).join("");
+  const assumptions = notes
+    ? `<details class="fold dash-notes"${state.dashNotesOpen ? " open" : ""}><summary>Assumptions</summary>${notes}</details>`
+    : "";
+  return `${summary}${list}${assumptions}`;
 }
 
 const SKY_THEME = { night: "#070b16", dawn: "#2a2444", day: "#1a4f86", golden: "#3a4038", dusk: "#241c28" };
@@ -1877,7 +1898,17 @@ function bind() {
 
   document.body.addEventListener("input", (event) => {
     if (event.target?.id === "dash-hours") state.dashHours = event.target.value;
+    const key = event.target?.dataset?.setting;
+    if (key === "batteryPct" || key === "spareBatteryPct") {
+      const pct = clampBatteryPct(event.target.value, 100);
+      const readout = document.querySelector(`[data-batt-readout="${key}"]`);
+      if (readout) readout.textContent = chargeReadout(pct, scooterById(state.log.settings.scooterId));
+    }
   });
+
+  document.body.addEventListener("toggle", (event) => {
+    if (event.target?.classList?.contains("dash-notes")) state.dashNotesOpen = event.target.open;
+  }, true);
 
   document.body.addEventListener("change", async (event) => {
     const t = event.target;
@@ -1899,6 +1930,12 @@ function bind() {
       state.log.settings.scooterId = scooterById(t.value).id;
       saveLog(state.log);
       recompute();
+    }
+    if (t.dataset.setting === "batteryPct" || t.dataset.setting === "spareBatteryPct") {
+      state.log.settings[t.dataset.setting] = clampBatteryPct(t.value, 100);
+      saveLog(state.log);
+      if (state.dashAsked) recompute();
+      else renderNow();
     }
     if (t.dataset.setting === "phoneCharge" || t.id === "dash-phone") {
       state.log.settings.phoneCharge = Boolean(t.checked);

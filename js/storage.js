@@ -4,6 +4,12 @@ const KEY = "walnut.v1";
 const LAST = "walnut.last";
 const PUSH = "walnut.push";
 
+function clampStoredPct(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 100;
+  return Math.min(100, Math.max(0, Math.round(n / 5) * 5));
+}
+
 export function defaultLog() {
   return {
     shifts: [],
@@ -15,6 +21,8 @@ export function defaultLog() {
       dashMode: "swap",
       phoneCharge: true,
       phoneChargeMin: 45,
+      batteryPct: 100,
+      spareBatteryPct: 100,
       alerts: { ...DEFAULT_PREFS },
       dryDismissed: null,
     },
@@ -63,6 +71,8 @@ export function loadLog() {
         dashMode: parsed.settings?.dashMode === "recharge" ? "recharge" : "swap",
         phoneCharge: parsed.settings?.phoneCharge !== false,
         phoneChargeMin: Number(parsed.settings?.phoneChargeMin) > 0 ? Number(parsed.settings.phoneChargeMin) : 45,
+        batteryPct: clampStoredPct(parsed.settings?.batteryPct),
+        spareBatteryPct: clampStoredPct(parsed.settings?.spareBatteryPct),
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },
         dryDismissed: parsed.settings?.dryDismissed || null,
       },
