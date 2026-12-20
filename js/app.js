@@ -5,7 +5,7 @@ import { activeDryStretch, describeDry, isDryDismissed } from "./dry.js";
 import { applyScoreboard } from "./events.js";
 import { EMPTY_LEARNING, assembleLearningShifts, deriveLearning, explainLearning, realizedFromShift, resolveObservation, stretchesFrom } from "./learn.js";
 import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.js";
-import { chargeReadout, clampBatteryPct, recommendDash } from "./recommend.js";
+import { chargeReadout, clampBatteryPct, clampBreakMin, phoneReadout, recommendDash } from "./recommend.js";
 import { SCOOTERS, scooterById } from "./scooters.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
@@ -396,8 +396,8 @@ function dashOptions() {
   return {
     mode: settings.dashMode === "recharge" ? "recharge" : settings.dashMode === "swap" ? "swap" : "one",
     scooterId: settings.scooterId || "gt06",
-    phoneCharge: settings.phoneCharge !== false,
-    phoneChargeMin: Number(settings.phoneChargeMin) > 0 ? Number(settings.phoneChargeMin) : 45,
+    phonePct: clampBatteryPct(settings.phonePct, 100),
+    breakPhoneMin: clampBreakMin(settings.breakPhoneMin, 45),
     batteryPct: clampBatteryPct(settings.batteryPct, 100),
     spareBatteryPct: clampBatteryPct(settings.spareBatteryPct, 100),
   };
@@ -423,10 +423,6 @@ function dashHtml() {
       <button type="button" class="dash-mode${opts.mode === "swap" ? " on" : ""}" data-action="dash-mode" data-mode="swap" aria-pressed="${opts.mode === "swap" ? "true" : "false"}">2nd scooter</button>
       <button type="button" class="dash-mode${opts.mode === "recharge" ? " on" : ""}" data-action="dash-mode" data-mode="recharge" aria-pressed="${opts.mode === "recharge" ? "true" : "false"}">Recharge same</button>
     </div>
-    ${opts.mode === "one" ? "" : `<label class="check dash-phone">
-      <span>Phone charge · ${esc(String(opts.phoneChargeMin))} min</span>
-      <input id="dash-phone" type="checkbox" data-setting="phoneCharge"${opts.phoneCharge ? " checked" : ""}>
-    </label>`}
     <label class="dash-scooter-pick">Scooter
       <select data-setting="scooterId">
         ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.scooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
@@ -434,6 +430,9 @@ function dashHtml() {
     </label>
     ${batteryRow("batteryPct", "Battery", opts.batteryPct, scooterById(opts.scooterId))}
     ${opts.mode === "swap" ? batteryRow("spareBatteryPct", "2nd scooter", opts.spareBatteryPct, scooterById(opts.scooterId)) : ""}
+    ${phoneRow(opts.phonePct)}
+    ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
+    ${needsAllFull(opts) ? `<button type="button" class="dash-all-full" data-action="dash-all-full">All full</button>` : ""}
     ${body}
   </section>`;
 }
@@ -444,6 +443,26 @@ function batteryRow(key, label, pct, scooter) {
     <input type="range" min="0" max="100" step="5" value="${esc(String(pct))}" data-setting="${esc(key)}" aria-label="${esc(label)} percent">
     <b data-batt-readout="${esc(key)}">${esc(chargeReadout(pct, scooter))}</b>
   </label>`;
+}
+
+function phoneRow(pct) {
+  return `<label class="dash-batt">
+    <span>Phone</span>
+    <input type="range" min="0" max="100" step="5" value="${esc(String(pct))}" data-setting="phonePct" aria-label="Phone percent">
+    <b data-batt-readout="phonePct">${esc(phoneReadout(pct))}</b>
+  </label>`;
+}
+
+function breakPhoneRow(mins) {
+  return `<label class="dash-batt">
+    <span>Break phone</span>
+    <input type="range" min="0" max="45" step="5" value="${esc(String(mins))}" data-setting="breakPhoneMin" aria-label="Break phone minutes">
+    <b data-batt-readout="breakPhoneMin">${esc(`${mins}m`)}</b>
+  </label>`;
+}
+
+function needsAllFull(opts) {
+  return opts.batteryPct < 100 || opts.spareBatteryPct < 100 || opts.phonePct < 100 || (opts.mode !== "one" && opts.breakPhoneMin !== 45);
 }
 
 function dashPlanHtml(plan) {
@@ -1810,6 +1829,14 @@ function bind() {
       window.scrollTo(0, 0);
     } else if (action === "refresh") {
       await refreshNow();
+    } else if (action === "dash-all-full") {
+      state.log.settings.batteryPct = 100;
+      state.log.settings.spareBatteryPct = 100;
+      state.log.settings.phonePct = 100;
+      state.log.settings.breakPhoneMin = 45;
+      saveLog(state.log);
+      if (state.dashAsked) recompute();
+      else renderNow();
     } else if (action === "dash-mode") {
       state.log.settings.dashMode = el.dataset.mode === "recharge" ? "recharge" : el.dataset.mode === "swap" ? "swap" : "one";
       state.log.settings.dashModeReady = true;
@@ -1906,6 +1933,16 @@ function bind() {
       const readout = document.querySelector(`[data-batt-readout="${key}"]`);
       if (readout) readout.textContent = chargeReadout(pct, scooterById(state.log.settings.scooterId));
     }
+    if (key === "phonePct") {
+      const pct = clampBatteryPct(event.target.value, 100);
+      const readout = document.querySelector(`[data-batt-readout="phonePct"]`);
+      if (readout) readout.textContent = phoneReadout(pct);
+    }
+    if (key === "breakPhoneMin") {
+      const mins = clampBreakMin(event.target.value, 45);
+      const readout = document.querySelector(`[data-batt-readout="breakPhoneMin"]`);
+      if (readout) readout.textContent = `${mins}m`;
+    }
   });
 
   document.body.addEventListener("toggle", (event) => {
@@ -1933,14 +1970,14 @@ function bind() {
       saveLog(state.log);
       recompute();
     }
-    if (t.dataset.setting === "batteryPct" || t.dataset.setting === "spareBatteryPct") {
+    if (t.dataset.setting === "batteryPct" || t.dataset.setting === "spareBatteryPct" || t.dataset.setting === "phonePct") {
       state.log.settings[t.dataset.setting] = clampBatteryPct(t.value, 100);
       saveLog(state.log);
       if (state.dashAsked) recompute();
       else renderNow();
     }
-    if (t.dataset.setting === "phoneCharge" || t.id === "dash-phone") {
-      state.log.settings.phoneCharge = Boolean(t.checked);
+    if (t.dataset.setting === "breakPhoneMin") {
+      state.log.settings.breakPhoneMin = clampBreakMin(t.value, 45);
       saveLog(state.log);
       if (state.dashAsked) recompute();
       else renderNow();

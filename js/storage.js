@@ -10,6 +10,12 @@ function clampStoredPct(value) {
   return Math.min(100, Math.max(0, Math.round(n / 5) * 5));
 }
 
+function clampStoredBreak(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 45;
+  return Math.min(45, Math.max(0, Math.round(n / 5) * 5));
+}
+
 export function defaultLog() {
   return {
     shifts: [],
@@ -20,8 +26,8 @@ export function defaultLog() {
       scooterId: "gt06",
       dashMode: "one",
       dashModeReady: true,
-      phoneCharge: true,
-      phoneChargeMin: 45,
+      phonePct: 100,
+      breakPhoneMin: 45,
       batteryPct: 100,
       spareBatteryPct: 100,
       alerts: { ...DEFAULT_PREFS },
@@ -73,8 +79,8 @@ export function loadLog() {
           ? (parsed.settings?.dashMode === "recharge" ? "recharge" : parsed.settings?.dashMode === "swap" ? "swap" : "one")
           : "one",
         dashModeReady: true,
-        phoneCharge: parsed.settings?.phoneCharge !== false,
-        phoneChargeMin: Number(parsed.settings?.phoneChargeMin) > 0 ? Number(parsed.settings.phoneChargeMin) : 45,
+        phonePct: clampStoredPct(parsed.settings?.phonePct),
+        breakPhoneMin: clampStoredBreak(parsed.settings?.breakPhoneMin),
         batteryPct: clampStoredPct(parsed.settings?.batteryPct),
         spareBatteryPct: clampStoredPct(parsed.settings?.spareBatteryPct),
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },

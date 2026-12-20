@@ -734,6 +734,17 @@ input, select {
   font-weight: 700;
   white-space: nowrap;
 }
+.dash-all-full {
+  margin-top: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border-radius: 999px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
 .dash-summary {
   margin-top: 12px;
   font-size: 1.02rem;

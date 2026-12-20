@@ -185,6 +185,24 @@ export function chargeReadout(batteryPct, scooter) {
   return `${pct}% · ${compactClock(remainingChargeMinutes(pct, scooter?.fullChargeHours) / 60)} to full`;
 }
 
+export function phoneChargeMinutes(phonePct) {
+  const pct = clampBatteryPct(phonePct);
+  if (pct >= 100) return 0;
+  return Math.round((1 - pct / 100) * PHONE_CHARGE_MIN);
+}
+
+export function phoneReadout(phonePct) {
+  const pct = clampBatteryPct(phonePct);
+  if (pct >= 100) return "Full";
+  return `${pct}% · ${phoneChargeMinutes(pct)}m to full`;
+}
+
+export function clampBreakMin(value, fallback = PHONE_CHARGE_MIN) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(PHONE_CHARGE_MIN, Math.max(0, Math.round(n / 5) * 5));
+}
+
 export function safeMilesAtBattery(rangeFactor, batteryPct = 100) {
   return Math.round(safeMilesFor(rangeFactor) * (clampBatteryPct(batteryPct) / 100) * 10) / 10;
 }
@@ -197,16 +215,22 @@ export function usableMilesFor(rangeFactor, batteryPct = 100) {
 export function normalizeDashOptions(raw = {}) {
   const scooter = scooterById(raw.scooterId || DEFAULT_SCOOTER_ID);
   const mode = raw.mode === "recharge" ? "recharge" : raw.mode === "swap" ? "swap" : "one";
-  const phoneCharge = raw.phoneCharge !== false;
-  const phoneChargeMin = clampNum(raw.phoneChargeMin, 0, 180, PHONE_CHARGE_MIN);
+  const phonePct = raw.phonePct != null ? clampBatteryPct(raw.phonePct, 100) : raw.phoneCharge === false ? 100 : 100;
+  const breakPhoneMin = raw.breakPhoneMin != null
+    ? clampBreakMin(raw.breakPhoneMin)
+    : raw.phoneCharge === false
+      ? 0
+      : clampBreakMin(raw.phoneChargeMin, PHONE_CHARGE_MIN);
   const phoneDashHours = clampNum(raw.phoneDashHours, 1, 8, PHONE_DASH_HOURS);
   return {
     mode,
     scooterId: scooter.id,
     scooter,
-    phoneCharge,
-    phoneChargeMin: phoneCharge ? phoneChargeMin : 0,
-    phoneDashHours: phoneCharge ? phoneDashHours : 12,
+    phonePct,
+    phoneCharge: breakPhoneMin > 0,
+    phoneChargeMin: breakPhoneMin,
+    breakPhoneMin,
+    phoneDashHours,
     batteryPct: clampBatteryPct(raw.batteryPct, 100),
     spareBatteryPct: clampBatteryPct(raw.spareBatteryPct, 100),
   };
@@ -221,7 +245,7 @@ export function leftoverBatteryPct(startPct, miles, usableMiles) {
 
 export function turnaroundFor(options, leftoverPct = 0) {
   const opts = normalizeDashOptions(options);
-  const phoneMin = opts.phoneChargeMin;
+  const phoneMin = opts.breakPhoneMin;
   const stairsMin = STAIRS_TURNAROUND_MIN;
   if (opts.mode === "swap") {
     const minutes = stairsMin + phoneMin;
@@ -626,10 +650,11 @@ function rangeNotes(win, pace, opts) {
   if (opts.mode === "swap" && opts.spareBatteryPct < 100) {
     notes.push(`The second scooter starts at ${opts.spareBatteryPct}%, so Leg 2 uses that share of the pack.`);
   }
-  if (opts.phoneCharge) {
-    notes.push(`Home stops include a ${opts.phoneChargeMin}-minute iPhone charge. One phone charge is assumed to last about ${formatHours(opts.phoneDashHours)} of dash time.`);
-  } else {
-    notes.push("Phone charge is off, so a home stop is stairs, the ride, and the scooter swap or recharge.");
+  if (opts.phonePct < 100) {
+    notes.push(`Phone starts at ${opts.phonePct}%, about ${phoneChargeMinutes(opts.phonePct)} minutes to full. Phone and scooter charge at the same time.`);
+  }
+  if (opts.mode !== "one") {
+    notes.push(`The home break includes ${opts.breakPhoneMin} minutes of phone charge. A full phone charge is assumed to last about ${formatHours(opts.phoneDashHours)} of dash time.`);
   }
   return notes;
 }
@@ -796,6 +821,8 @@ function publicOptions(opts) {
     mode: opts.mode,
     scooterId: opts.scooterId,
     scooterName: opts.scooter.name,
+    phonePct: opts.phonePct,
+    breakPhoneMin: opts.breakPhoneMin,
     phoneCharge: opts.phoneCharge,
     phoneChargeMin: opts.phoneChargeMin,
     phoneDashHours: opts.phoneDashHours,
@@ -825,24 +852,37 @@ function emptyPlan(hoursWanted, pace, slots, why) {
   };
 }
 
+function waitNote(scooterMin, phoneMin) {
+  const wait = Math.max(scooterMin, phoneMin);
+  if (wait <= 0) return "";
+  if (scooterMin >= phoneMin && scooterMin > 0) return `Charge ${compactClock(scooterMin / 60)} first`;
+  return `Phone ${phoneMin}m first`;
+}
+
 function planOneTrip(slots, hoursWanted, pace, now, opts) {
   const phoneCap = 12;
   const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
-  const fit = chooseWindow(slots, hoursWanted, pace, phoneCap, opts.batteryPct);
+  const phoneWait = phoneChargeMinutes(opts.phonePct);
+  const readySlots = phoneWait > 0 && origin != null ? slotsAfter(slots, origin + phoneWait * 60000) : slots;
+  const fit = chooseWindow(readySlots, hoursWanted, pace, phoneCap, opts.batteryPct);
   if (fit) {
-    return describeSingle(fit, slots, hoursWanted, pace, now, opts, {
+    const note = waitNote(0, phoneWait);
+    return describeSingle(fit, readySlots, hoursWanted, pace, now, opts, {
       oneTrip: true,
-      summary: planSummary({ oneTrip: true, activeHours: fit.hours, clockHours: fit.hours }),
+      chips: note ? [note] : [],
+      note,
+      summary: planSummary({ oneTrip: true, activeHours: fit.hours, clockHours: fit.hours, note }),
     });
   }
 
   for (let pct = opts.batteryPct + 5; pct <= 100; pct += 5) {
     const chargeMin = chargeMinutesTo(opts.batteryPct, pct, opts.scooter.fullChargeHours);
-    if (!(chargeMin > 0) || origin == null) continue;
-    const later = slotsAfter(slots, origin + chargeMin * 60000);
+    const waitMin = Math.max(chargeMin, phoneWait);
+    if (!(waitMin > 0) || origin == null) continue;
+    const later = slotsAfter(slots, origin + waitMin * 60000);
     const win = chooseWindow(later, hoursWanted, pace, phoneCap, pct);
     if (!win) continue;
-    const note = `Charge ${compactClock(chargeMin / 60)} first`;
+    const note = waitNote(chargeMin, phoneWait);
     const charged = { ...opts, batteryPct: pct };
     return describeSingle(win, later, hoursWanted, pace, now, charged, {
       oneTrip: true,
@@ -853,7 +893,8 @@ function planOneTrip(slots, hoursWanted, pace, now, opts) {
   }
 
   const cappedOpts = { ...opts, phoneDashHours: phoneCap };
-  const capped = longestOneBattery(slots, pace, cappedOpts);
+  const cappedSlots = phoneWait > 0 && origin != null ? slotsAfter(slots, origin + phoneWait * 60000) : slots;
+  const capped = longestOneBattery(cappedSlots, pace, cappedOpts);
   if (capped) {
     const note = hoursWanted >= 3 ? `Switch to 2nd scooter for ${compactHours(hoursWanted)}` : `Battery cap · ${compactHours(capped.hours)}`;
     return describeSingle(capped, slots, hoursWanted, pace, now, opts, {
@@ -879,12 +920,15 @@ export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}
   if (opts.mode === "one") {
     return { asked: hoursWanted, pace: usedPace, ...planOneTrip(planSlots, hoursWanted, usedPace, now, opts) };
   }
+  const origin = now instanceof Date ? now.getTime() : planSlots[0]?.startMs;
+  const phoneWait = phoneChargeMinutes(opts.phonePct);
+  let scooterWait = 0;
   if (usableMilesFor(1, opts.batteryPct) <= 0.2) {
-    const delayMin = remainingChargeMinutes(opts.batteryPct, opts.scooter.fullChargeHours);
-    const origin = now instanceof Date ? now.getTime() : planSlots[0]?.startMs;
-    if (origin != null && delayMin > 0) planSlots = slotsAfter(planSlots, origin + delayMin * 60000);
+    scooterWait = remainingChargeMinutes(opts.batteryPct, opts.scooter.fullChargeHours);
     opts = { ...opts, batteryPct: 100 };
   }
+  const delayMin = Math.max(scooterWait, phoneWait);
+  if (origin != null && delayMin > 0) planSlots = slotsAfter(planSlots, origin + delayMin * 60000);
   const single = chooseWindow(planSlots, hoursWanted, usedPace, opts.phoneDashHours, opts.batteryPct);
   if (single) {
     return { asked: hoursWanted, pace: usedPace, ...describeSingle(single, planSlots, hoursWanted, usedPace, now, opts) };

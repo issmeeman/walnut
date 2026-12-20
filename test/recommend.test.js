@@ -17,6 +17,7 @@ import {
   planFromSlots,
   recommendDash,
   leftoverBatteryPct,
+  phoneChargeMinutes,
   remainingChargeMinutes,
   safeMilesAtBattery,
   safeMilesFor,
@@ -171,6 +172,42 @@ test("the hours budget is spent on the highest scores and not past the ask", () 
   assert.ok(open >= 17 && close <= 20, `${open}–${close}`);
   assert.equal(plan.lines.some((line) => line.kind === "charge"), false);
   assert.ok(stretchMiles(plan).every((m) => m <= 20.2));
+});
+
+test("partial phone battery waits in parallel with a scooter charge", () => {
+  assert.equal(phoneChargeMinutes(100), 0);
+  assert.equal(phoneChargeMinutes(50), 23);
+  const start = at(2026, 12, 18, 12, 0);
+  const slots = halfHours(start, 16, 80);
+  const pace = { measured: true, mph: 4, n: 6, note: "measured" };
+  const full = planFromSlots(slots, 1.5, pace, start, { mode: "one", batteryPct: 100, phonePct: 100 });
+  assert.ok(Date.parse(full.stretches[0].start) - start.getTime() < 60000);
+  const phoneOnly = planFromSlots(slots, 1.5, pace, start, { mode: "one", batteryPct: 100, phonePct: 50 });
+  const phoneWait = Date.parse(phoneOnly.stretches[0].start) - start.getTime();
+  assert.ok(phoneWait >= 22 * 60000 && phoneWait <= 35 * 60000, `phone wait ${phoneWait}`);
+  assert.match(`${phoneOnly.summary} ${(phoneOnly.lines[0].chips || []).join(" ")}`, /Phone 23m first/);
+  const both = planFromSlots(slots, 2, { measured: true, mph: 8, n: 6, note: "measured" }, start, {
+    mode: "one",
+    scooterId: "gt06",
+    batteryPct: 20,
+    phonePct: 50,
+  });
+  const bothWait = Date.parse(both.stretches[0].start) - start.getTime();
+  assert.ok(bothWait > 23 * 60000, `parallel wait ${bothWait}`);
+});
+
+test("break phone minutes change the home turnaround", () => {
+  const start = at(2026, 12, 18, 12, 0);
+  const slots = halfHours(start, 24, 80);
+  const pace = { measured: true, mph: 8, n: 6, note: "measured" };
+  const full = planFromSlots(slots, 4, pace, start, { mode: "swap", breakPhoneMin: 45, phonePct: 100 });
+  const half = planFromSlots(slots, 4, pace, start, { mode: "swap", breakPhoneMin: 20, phonePct: 100 });
+  const none = planFromSlots(slots, 4, pace, start, { mode: "swap", breakPhoneMin: 0, phonePct: 100 });
+  assert.equal(full.turnaround.neededMinutes, 55);
+  assert.equal(half.turnaround.neededMinutes, 30);
+  assert.equal(none.turnaround.neededMinutes, 10);
+  assert.match(half.lines.find((line) => line.kind === "turnaround").reason, /20m phone/);
+  assert.doesNotMatch(none.lines.find((line) => line.kind === "turnaround").reason, /phone/);
 });
 
 test("1 trip stays one continuous window and never splits", () => {
@@ -515,6 +552,9 @@ test("the widget is on the Now screen and the shell cache includes it", () => {
   assert.match(app, /Dash recommender/);
   assert.match(app, /recommendDash/);
   assert.match(app, /1 trip/);
+  assert.match(app, /data-setting="phonePct"/);
+  assert.match(app, /Break phone/);
+  assert.doesNotMatch(app, /Phone charge ·/);
   assert.match(app, /2nd scooter/);
   assert.match(app, /Recharge same/);
   assert.match(app, /opts.mode === "one"/);
