@@ -9,6 +9,7 @@ import { OUT_UNTIL_CHOICES, chargeReadout, clampBatteryPct, clampBreakMin, outUn
 import { loadDashGoalPrefs, parseGoalDollars, recommendGoal, saveDashGoalPrefs } from "./goal-plan.js";
 import { dayLabel, goalForDate, hoursForDate, loadWeekPlan, parseWeekHours, planWeek, saveWeekPlan, scheduledDates } from "./week-plan.js";
 import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine, spareScooterIdFor } from "./scooters.js";
+import { scooterLogo } from "./scooter-logos.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
 import { scoreAt } from "./score.js";
 import { SEED_OBSERVATIONS, builtinRecord, weatherForSeed } from "./seeds.js";
@@ -436,6 +437,19 @@ function setupOpen(plan) {
   return Boolean(state.dashSetupOpen);
 }
 
+function scooterPickHtml(setting, selected, label) {
+  return `<div class="scooter-pick">
+    <span class="scooter-pick-label">${esc(label)}</span>
+    <div class="scooter-logos" role="group" aria-label="${esc(label)}">
+      ${SCOOTERS.map((row) => {
+        const logo = scooterLogo(row.id);
+        const on = selected === row.id;
+        return `<button type="button" class="scooter-logo${on ? " on" : ""}" data-action="scooter-pick" data-setting="${esc(setting)}" data-scooter="${esc(row.id)}" aria-pressed="${on ? "true" : "false"}" aria-label="${esc(logo.label)}">${logo.svg}</button>`;
+      }).join("")}
+    </div>
+  </div>`;
+}
+
 function setupSummary(opts) {
   const scooter = scooterById(opts.scooterId);
   const spare = scooterById(opts.spareScooterId);
@@ -487,19 +501,11 @@ function dashHtml() {
     </div>` : ""}
     <div class="dash-setup"${open ? "" : " hidden"}>
       <div class="dash-scooter-row">
-        <label class="dash-scooter-pick">${opts.mode === "swap" ? "Scooter 1" : "Scooter"}
-          <select data-setting="scooterId">
-            ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.scooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
-          </select>
-        </label>
+        ${scooterPickHtml("scooterId", opts.scooterId, opts.mode === "swap" ? "Scooter 1" : "Scooter")}
         ${needsAllFull(opts) ? `<button type="button" class="dash-all-full" data-action="dash-all-full">All full</button>` : ""}
       </div>
       ${batteryRow("batteryPct", opts.mode === "swap" ? "Scooter 1" : "Battery", opts.batteryPct, scooterById(opts.scooterId))}
-      ${opts.mode === "swap" ? `<label class="dash-scooter-pick dash-spare-pick">Scooter 2
-          <select data-setting="spareScooterId">
-            ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${opts.spareScooterId === row.id ? " selected" : ""}>${esc(row.shortName)} · ${esc(String(row.fullChargeHours))} hr full</option>`).join("")}
-          </select>
-        </label>
+      ${opts.mode === "swap" ? `${scooterPickHtml("spareScooterId", opts.spareScooterId, "Scooter 2")}
         ${batteryRow("spareBatteryPct", "Scooter 2", opts.spareBatteryPct, scooterById(opts.spareScooterId))}` : ""}
       ${phoneRow(opts.phonePct)}
       ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
@@ -1498,11 +1504,7 @@ function renderScooter() {
     </div>
     <section class="block">
       <h2>Pack</h2>
-      <label>This scooter
-        <select data-setting="scooterId">
-          ${SCOOTERS.map((row) => `<option value="${esc(row.id)}"${(state.log.settings.scooterId || "gt06") === row.id ? " selected" : ""}>${esc(row.name)}</option>`).join("")}
-        </select>
-      </label>
+      ${scooterPickHtml("scooterId", state.log.settings.scooterId || "gt06", "This scooter")}
       <p class="tiny" data-scooter-spec>${esc(scooterSpecLine(scooterById(state.log.settings.scooterId)))}</p>
       <label>Mild-day range, miles
         <input type="number" min="5" max="60" step="1" data-setting="usualRangeMi" value="${esc(String(mildRangeFor(state.log.settings)))}">
@@ -2151,6 +2153,23 @@ function bind() {
     } else if (action === "dash-details") {
       state.dashNotesOpen = !state.dashNotesOpen;
       renderNow();
+    } else if (action === "scooter-pick") {
+      const id = scooterById(el.dataset.scooter).id;
+      if (el.dataset.setting === "spareScooterId") {
+        state.log.settings.spareScooterId = id;
+        saveLog(state.log);
+        state.weekResult = null;
+        if (state.dashAsked) recompute();
+        else renderNow();
+      } else {
+        state.log.settings = { ...state.log.settings, ...applyScooterChoice(state.log.settings, id) };
+        if (!state.log.settings.spareScooterId) state.log.settings.spareScooterId = spareScooterIdFor(state.log.settings);
+        saveLog(state.log);
+        state.weekResult = null;
+        recompute();
+        renderScooter();
+        renderNow();
+      }
     } else if (action === "dash-mode") {
       state.log.settings.dashMode = el.dataset.mode === "recharge" ? "recharge" : el.dataset.mode === "swap" ? "swap" : "one";
       state.log.settings.dashModeReady = true;

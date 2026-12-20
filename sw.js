@@ -1,4 +1,4 @@
-const SHELL = "walnut-shell-v30";
+const SHELL = "walnut-shell-v31";
 const PREFS_CACHE = "walnut-prefs";
 const NETWORK_TIMEOUT_MS = 8000;
 const SHELL_PREFIX = "walnut-shell-";
@@ -48,6 +48,7 @@ const PRECACHE = [
   "./js/week-plan.js",
   "./js/goal-plan.js",
   "./js/scooters.js",
+  "./js/scooter-logos.js",
   "./js/learn.js",
   "./js/seeds.js",
   "./js/pulse.js",

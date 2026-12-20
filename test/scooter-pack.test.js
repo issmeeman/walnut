@@ -97,4 +97,6 @@ test("Scooter tab PACK card uses the live scooter spec line and synced range", (
   assert.doesNotMatch(app, /chargeNote/);
   assert.doesNotMatch(app, /EOEOTWO lists 6 to 7 hours/);
   assert.match(app, /renderScooter\(\)/);
+  assert.doesNotMatch(app, /hr full/);
+  assert.match(app, /scooter-logos/);
 });
