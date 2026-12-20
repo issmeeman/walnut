@@ -206,7 +206,8 @@ function describe(win, need, opts, meta) {
   const rate = hours > 0 ? orders / hours : 3.5;
   const hoursLow = Math.max(0.3, Math.round((need / Math.max(rate * 1.12, 2.2)) * 10) / 10);
   const hoursHigh = Math.max(hoursLow, Math.round((need / Math.max(rate * 0.82, 1.6)) * 10) / 10);
-  const reached = Boolean(win.reached);
+  const reached = Boolean(win.reached) || orders >= need - 0.2;
+  const shownOrders = reached ? need : Math.max(0, Math.round(orders * 10) / 10);
   const stretches = win.split
     ? [win.leg1, win.leg2].map((leg) => ({
       start: new Date(leg.startMs).toISOString(),
@@ -232,11 +233,11 @@ function describe(win, need, opts, meta) {
     lines.push({
       kind: "go",
       tag: win.split ? `LEG ${i + 1} · ${leg.scooterShort}` : opts.mode === "one" ? "1 TRIP" : "1 LEG",
-      when: `${span(leg.startMs, leg.endMs)} · ~${Math.round(leg.orders)} orders`,
+      when: `${span(leg.startMs, leg.endMs)} · ~${Math.round(leg.orders * 10) / 10} orders`,
       score: Math.round(leg.score),
       band: bandFor(Math.round(leg.score)),
       verdict: verdictFor(bandFor(Math.round(leg.score))),
-      chips: [`~${Math.round(leg.orders)} orders`, hourText(leg.hours)],
+      chips: [`~${Math.round(leg.orders * 10) / 10} orders`, hourText(leg.hours)],
     });
   });
   if (win.split) {
@@ -251,7 +252,7 @@ function describe(win, need, opts, meta) {
   }
   let cap = "";
   if (!reached) {
-    const maxOrders = Math.max(0, Math.floor(orders + 1e-6));
+    const maxOrders = Math.max(0, Math.round(orders * 10) / 10);
     const scooter = opts.scooter.shortName;
     cap = opts.mode === "one"
       ? `Max ~${maxOrders} orders on 1 ${scooter} charge · Switch to 2nd scooter or Recharge same for ${need}`
@@ -280,7 +281,9 @@ function describe(win, need, opts, meta) {
     expectedEarn: Math.round(Math.min(need, orders) * stats.avgPay),
     earnedLow: pay.low,
     earnedHigh: pay.high,
-    goalChip: `Goal ${need} orders · ~${Math.round(hours * 10) / 10} hr (typically ${hoursLow.toFixed(1)}–${hoursHigh.toFixed(1)} hr)`,
+    goalChip: reached
+      ? `Goal ${need} orders · ~${Math.round(hours * 10) / 10} hr (typically ${hoursLow.toFixed(1)}–${hoursHigh.toFixed(1)} hr)`
+      : `Goal ${need} orders · best ~${shownOrders} orders in ~${Math.round(hours * 10) / 10} hr`,
     cap,
     split: Boolean(win.split),
     turnaround: win.turnaround || null,
@@ -320,7 +323,7 @@ export function recommendOrders({ now, orders, ctx, options, start = null, end =
   if (opts.mode === "one" && !plan.reached) {
     const split = bestSplit(slots, parsed.orders, { ...opts, mode: "swap", spareBatteryPct: opts.spareBatteryPct ?? 100 }, start ? null : now);
     if (split?.reached) {
-      plan.cap = `Max ~${Math.floor(plan.plannedOrders)} orders on 1 ${opts.scooter.shortName} charge · Switch to 2nd scooter or Recharge same for ${parsed.orders}`;
+      plan.cap = `Max ~${plan.plannedOrders} orders on 1 ${opts.scooter.shortName} charge · Switch to 2nd scooter or Recharge same for ${parsed.orders}`;
       plan.needsSwap = true;
     }
   }

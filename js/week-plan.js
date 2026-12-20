@@ -276,7 +276,7 @@ export function weekDayLines(plan, options = {}) {
   if (stretches.length < 2 || !plan.split) {
     const leg = stretches[0];
     const name = scooterName(leg, opts.scooter.shortName);
-    const orderBit = leg.orders != null ? ` · ~${Math.round(leg.orders)} orders` : "";
+    const orderBit = leg.orders != null ? ` · ~${Math.round(leg.orders * 10) / 10} orders` : "";
     return {
       kit: "1 scooter",
       lines: [`${spacedWhen(Date.parse(leg.start), Date.parse(leg.end))} · ${hourText(leg.hours)}${name ? ` · ${name}` : ""}${orderBit}`],
@@ -295,9 +295,9 @@ export function weekDayLines(plan, options = {}) {
   return {
     kit: recharge ? "1 scooter · recharge" : "2 scooters",
     lines: [
-      `Leg 1 · ${name1}${leg1.orders != null ? ` · ~${Math.round(leg1.orders)} orders` : ""} · ${spacedWhen(Date.parse(leg1.start), Date.parse(leg1.end))} (${hourText(leg1.hours)})`,
+      `Leg 1 · ${name1}${leg1.orders != null ? ` · ~${Math.round(leg1.orders * 10) / 10} orders` : ""} · ${spacedWhen(Date.parse(leg1.start), Date.parse(leg1.end))} (${hourText(leg1.hours)})`,
       `${breakLabel} · ${spacedWhen(gapStart, gapEnd)}${phoneBit}`,
-      `Leg 2 · ${name2}${leg2.orders != null ? ` · ~${Math.round(leg2.orders)} orders` : ""} · ${spacedWhen(Date.parse(leg2.start), Date.parse(leg2.end))} (${hourText(leg2.hours)})`,
+      `Leg 2 · ${name2}${leg2.orders != null ? ` · ~${Math.round(leg2.orders * 10) / 10} orders` : ""} · ${spacedWhen(Date.parse(leg2.start), Date.parse(leg2.end))} (${hourText(leg2.hours)})`,
     ],
   };
 }

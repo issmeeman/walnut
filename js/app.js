@@ -634,6 +634,7 @@ function dashPlanHtml(plan) {
       </li>`;
     }
     if (line.kind === "need") {
+      if (plan.cap && (line.text === plan.cap || line.detail === plan.cap)) return "";
       return `<li class="need">
         <div class="dash-card-top"><span class="dash-tag need">${esc(line.tag || "TO DO")}</span></div>
         <b class="dash-when">${esc(line.text)}</b>
