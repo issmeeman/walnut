@@ -195,7 +195,9 @@ applyScoreFit(INSIGHTS?.scoreFit);
 
 export function payFromScore(score) {
   const fit = activeFit;
-  const s = clamp(Number(score), fit.minScore, fit.maxScore);
+  // Scores below the fitted floor still follow the same slope, so a 15 stays
+  // cheaper than a 32. High scores stay capped at maxScore.
+  const s = clamp(Number(score), 0, fit.maxScore);
   const raw = fit.intercept + fit.slope * s;
   const perHour = raw * PAY_KEEP;
   const band = fit.band * PAY_KEEP;

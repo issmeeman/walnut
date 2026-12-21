@@ -132,7 +132,7 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v42/);
+  assert.match(sw, /walnut-shell-v43/);
   assert.match(sw, /js\/earn\.js/);
 });
 
@@ -144,7 +144,8 @@ test("the dollar figure comes from the score as a range about the fitted band ei
   assert.ok(Math.abs(mid.high - mid.perHour - fit.band * 0.76) < 1e-9);
   assert.ok(Math.abs(mid.perHour - mid.low - fit.band * 0.76) < 1e-9);
   assert.ok(payFromScore(70).perHour > payFromScore(45).perHour);
-  assert.equal(payFromScore(5).perHour, payFromScore(fit.minScore).perHour);
+  assert.ok(payFromScore(5).perHour < payFromScore(fit.minScore).perHour);
+  assert.ok(payFromScore(32).perHour > payFromScore(15).perHour);
   assert.equal(payFromScore(100).perHour, payFromScore(fit.maxScore).perHour);
   const est = estimatePay(4, 17 * 60 + 3);
   const scored = scoredPay(est, 68);
@@ -181,7 +182,10 @@ test("Slow and Okay scores pay about a quarter under the semester fit", () => {
   const good = payFromScore(60);
   const busy = payFromScore(75);
   assert.ok(okay.perHour >= 24 && okay.perHour <= 26, `okay ${okay.perHour}`);
-  assert.ok(slow.perHour >= 19 && slow.perHour <= 21, `slow ${slow.perHour}`);
+  const fitNow = currentScoreFit();
+  assert.ok(Math.abs(slow.perHour - (fitNow.intercept + fitNow.slope * 30) * 0.76) < 1e-6, `slow ${slow.perHour}`);
+  assert.ok(payFromScore(15).perHour < payFromScore(fitNow.minScore).perHour);
+  assert.ok(payFromScore(32).perHour > payFromScore(15).perHour);
   assert.ok(good.perHour >= 28 && good.perHour <= 31, `good ${good.perHour}`);
   assert.ok(busy.perHour >= 32.5 && busy.perHour <= 36, `busy ${busy.perHour}`);
   assert.ok(okay.perHour < okay.rawPerHour * 0.8);
@@ -196,7 +200,7 @@ test("a custom scoreFit applies cleanly and bad input falls back", () => {
     assert.ok(Math.abs(custom.rawPerHour - 30) < 1e-9);
     assert.ok(Math.abs(custom.perHour - 30 * 0.76) < 1e-9);
     assert.ok(Math.abs(custom.high - custom.low - 8 * 0.76) < 1e-9);
-    assert.equal(payFromScore(10).perHour, payFromScore(30).perHour);
+    assert.ok(payFromScore(10).perHour < payFromScore(30).perHour);
     assert.equal(applyScoreFit(null), false);
     assert.equal(applyScoreFit({ intercept: "nope", slope: 0.4, band: 7, minScore: 34, maxScore: 90 }), false);
     assert.equal(applyScoreFit({ intercept: 10, slope: 0.5, band: 4, minScore: 90, maxScore: 30 }), false);

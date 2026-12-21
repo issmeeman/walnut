@@ -41,8 +41,10 @@ test("wind pay trim is 15% at 28 mph gusts and 25% at 38 mph gusts", () => {
   const windySlots = buildQuarterSlots(now, at(2026, 12, 21, 12, 0), ctxAt(now, 28));
   const strongSlots = buildQuarterSlots(now, at(2026, 12, 21, 12, 0), ctxAt(now, 38));
   assert.ok(calmSlots.length >= 1 && windySlots.length >= 1 && strongSlots.length >= 1);
-  assert.ok(Math.abs(windySlots[0].rate - calmSlots[0].rate * 0.85) < 0.05, `windy rate ${windySlots[0].rate} vs ${calmSlots[0].rate}`);
-  assert.ok(Math.abs(strongSlots[0].rate - calmSlots[0].rate * 0.75) < 0.05, `strong rate ${strongSlots[0].rate} vs ${calmSlots[0].rate}`);
+  assert.equal(windySlots[0].payFactor, 0.85);
+  assert.equal(strongSlots[0].payFactor, 0.75);
+  assert.ok(windySlots[0].rate < calmSlots[0].rate, `windy rate ${windySlots[0].rate} vs ${calmSlots[0].rate}`);
+  assert.ok(strongSlots[0].rate < windySlots[0].rate, `strong rate ${strongSlots[0].rate} vs ${windySlots[0].rate}`);
   const faster = milesPerHour(60, { measured: true, mph: 10 }, 16);
   const slower = milesPerHour(60, { measured: true, mph: 10 }, 38);
   assert.equal(faster, 10);

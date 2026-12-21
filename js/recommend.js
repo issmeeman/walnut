@@ -636,20 +636,23 @@ function windowsCovering(slots, hoursWanted, pace, phoneDashHours, batteryPct = 
   return found;
 }
 
-function preferLater(slots, windows) {
-  if (!windows.length) return windows;
-  const later = slots[0] && sitOut(slots[0]) ? windows.filter((win) => win.startMs > slots[0].startMs + 60000) : windows;
+function preferLater(slots, windows, now = null) {
+  if (!windows.length || !(now instanceof Date)) return windows;
+  const first = slots[0];
+  // Only delay an immediate start. Future days and post-recharge legs keep every window.
+  if (!first || first.startMs > now.getTime() + 2 * 60000) return windows;
+  const later = sitOut(first) ? windows.filter((win) => win.startMs > first.startMs + 60000) : windows;
   return later.length ? later : windows;
 }
 
-function bestWindow(slots, windows) {
-  const pool = preferLater(slots, windows).slice();
+function bestWindow(slots, windows, now = null) {
+  const pool = preferLater(slots, windows, now).slice();
   pool.sort((a, b) => (Math.abs(b.score - a.score) <= 0.05 ? 0 : b.score - a.score) || a.startMs - b.startMs);
   return pool[0] || null;
 }
 
 function chooseWindow(slots, hoursWanted, pace, phoneDashHours, batteryPct = 100, scooter = null, now = null) {
-  return bestWindow(slots, windowsCovering(slots, hoursWanted, pace, phoneDashHours, batteryPct, scooter, now));
+  return bestWindow(slots, windowsCovering(slots, hoursWanted, pace, phoneDashHours, batteryPct, scooter, now), now);
 }
 
 function hourSplits(hoursWanted) {
@@ -673,13 +676,15 @@ function chooseSplit(slots, hoursWanted, pace, opts, now = null) {
     const leg1Cap = scooterLegHours(opts.scooter, opts.phoneDashHours);
     const leg2Cap = scooterLegHours(leg2Scooter, phoneLeg2);
     if (h1 > leg1Cap + 0.02 || h2 > leg2Cap + 0.02) continue;
-    const firsts = preferLater(slots, windowsCovering(slots, h1, pace, leg1Cap, opts.batteryPct, opts.scooter, now));
+    const firsts = preferLater(slots, windowsCovering(slots, h1, pace, leg1Cap, opts.batteryPct, opts.scooter, now), now);
     firsts.sort((a, b) => b.score - a.score || a.startMs - b.startMs);
     for (const leg1 of firsts) {
       const dep1 = leg1.departurePct ?? opts.batteryPct;
       const leftover = leftoverBatteryPct(dep1, leg1.miles, leg1.usableMiles);
       const turnaround = turnaroundFor({ ...opts, batteryPct: dep1 }, leftover);
       const later = slotsAfter(slots, leg1.endMs + turnaround.minutes * 60000);
+      // Keep `now` so a spare can charge while waiting. preferLater ignores this
+      // ready time because it is not an immediate start.
       const leg2 = chooseWindow(later, h2, pace, leg2Cap, leg2StartPct, leg2Scooter, now);
       if (!leg2) continue;
       const hours = leg1.hours + leg2.hours;
@@ -1148,7 +1153,7 @@ function chargeFirstLine(now, startMs, fromPct, toPct, phonePct) {
 function planOneTrip(slots, hoursWanted, pace, now, opts) {
   const origin = now instanceof Date ? now.getTime() : slots[0]?.startMs;
   const found = windowsWithCharging(slots, hoursWanted, pace, opts, now);
-  const fit = bestWindow(slots, found);
+  const fit = bestWindow(slots, found, now);
   const fitsOneCharge = windowFitsOneCharge(fit, pace, opts);
   const factor = fit ? Math.min(...(fit.pieces || []).map((piece) => piece.rangeFactor).filter((n) => Number.isFinite(n)), 1) : 1;
   const todaySafe = safeMilesFor(Number.isFinite(factor) ? factor : 1, opts.scooter);

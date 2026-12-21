@@ -673,21 +673,28 @@ function weeklyCandidates(day) {
       scanEnd,
       money,
       mid: (money.low + money.high) / 2,
+      score: weightedScore(plan),
     });
   }
-  return candidates;
+  if (!candidates.length) return candidates;
+  const bestScore = Math.max(...candidates.map((cand) => cand.score));
+  // Drop padded shifts whose extra hours are the slow ones. Keep the meal-rush lengths.
+  return candidates.filter((cand) => cand.score + 1e-6 >= bestScore - 5);
 }
 
 function betterWeeklyState(prev, next) {
   if (!prev) return true;
-  if (next.mid > prev.mid + 1e-6) return true;
-  if (Math.abs(next.mid - prev.mid) <= 1e-6 && next.hours < prev.hours - 1e-6) return true;
+  if (next.mid > prev.mid + 0.5) return true;
+  if (prev.mid > next.mid + 0.5) return false;
+  if ((next.quality || 0) > (prev.quality || 0) + 0.05) return true;
+  if ((prev.quality || 0) > (next.quality || 0) + 0.05) return false;
+  if (Math.abs(next.mid - prev.mid) <= 0.5 && next.hours < prev.hours - 1e-6) return true;
   return false;
 }
 
 function chooseWeeklyPlan(dayRows, goal, maxHours) {
   const maxHalf = maxHours == null ? null : Math.round(maxHours * 2);
-  let states = new Map([[0, { mid: 0, low: 0, high: 0, hours: 0, choice: [] }]]);
+  let states = new Map([[0, { mid: 0, low: 0, high: 0, hours: 0, quality: 0, choice: [] }]]);
   for (const day of dayRows) {
     const next = new Map();
     for (const state of states.values()) {
@@ -703,6 +710,7 @@ function chooseWeeklyPlan(dayRows, goal, maxHours) {
           low: state.low + cand.money.low,
           high: state.high + cand.money.high,
           hours,
+          quality: (state.quality || 0) + (Number(cand.score) || 0) * cand.hours,
           choice: [...state.choice, index],
         };
         if (betterWeeklyState(next.get(half), grown)) next.set(half, grown);
@@ -710,12 +718,12 @@ function chooseWeeklyPlan(dayRows, goal, maxHours) {
     }
     states = next;
   }
-  const ranked = [...states.values()].sort((a, b) => a.hours - b.hours || b.mid - a.mid);
+  const ranked = [...states.values()].sort((a, b) => a.hours - b.hours || b.mid - a.mid || (b.quality || 0) - (a.quality || 0));
   const hit = ranked.find((state) => state.mid + 1e-6 >= goal);
   if (hit) return { state: hit, reached: true, capped: false };
   let best = null;
   for (const state of ranked) {
-    if (!best || state.mid > best.mid + 1e-6 || (Math.abs(state.mid - best.mid) <= 1e-6 && state.hours > best.hours + 1e-6)) best = state;
+    if (!best || state.mid > best.mid + 0.5 || (Math.abs(state.mid - best.mid) <= 0.5 && (state.quality || 0) > (best.quality || 0) + 0.05) || (Math.abs(state.mid - best.mid) <= 0.5 && Math.abs((state.quality || 0) - (best.quality || 0)) <= 0.05 && state.hours > best.hours + 1e-6)) best = state;
   }
   const capped = maxHours != null && best && best.hours + 1e-6 >= Math.min(maxHours, best.hours) && best.hours > 0
     && ranked.every((state) => state.hours <= best.hours + 1e-6);
