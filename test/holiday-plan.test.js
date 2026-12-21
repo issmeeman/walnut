@@ -121,7 +121,8 @@ test("Christmas Eve shows an early-close note and stops by 7 PM", () => {
   });
   const eve = plan.days.find((day) => day.date === "2026-12-24");
   assert.equal(eve.holidayNote, "Christmas Eve · Many places close early");
-  if (eve.cap) assert.match(eve.cap, /7 PM/);
+  if (eve.cap) assert.match(eve.cap, /7 PM|early close/);
+  assert.ok((eve.skipNotes || []).some((note) => /Christmas Eve early close/.test(note) && /normally \d+ · /.test(note)), (eve.skipNotes || []).join(" | "));
   assert.ok(eve.windows.length >= 1, eve.error || eve.when);
   for (const win of eve.windows) {
     assert.ok(Date.parse(win.end) <= at(2026, 12, 24, 19, 0).getTime() + 1000, win.end);

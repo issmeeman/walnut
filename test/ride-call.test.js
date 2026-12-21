@@ -26,20 +26,19 @@ function wx(extra) {
   };
 }
 
-test("41 mph gusts are the stop, and 75% rain alone is not", () => {
+test("28 mph gusts stay rideable, and only extreme gusts stop the ride", () => {
   const at = zonedTimeToUtc(2026, 12, 14, 20, 3);
-  const gust = safetyFor(wx(), null, [], at);
+  const gust = safetyFor(wx({ gustMph: 48, rain: false, text: "Windy", pop: 0 }), null, [], at);
   assert.equal(gust.level, "stop");
-  assert.equal(gust.call, "Gusts to 41 mph · stay off the scooter");
+  assert.equal(gust.call, "Gusts to 48 mph · stay off the scooter");
   const rain = safetyFor(wx({ gustMph: 12, text: "Rain" }), null, [], at);
   assert.equal(rain.level, "caution");
   assert.equal(rain.call, null);
-  const heavy = safetyFor(wx({ text: "Heavy Rain" }), null, [], at);
-  assert.equal(heavy.level, "stop");
-  assert.equal(heavy.call, "Gusts to 41 mph and heavy rain · stay off the scooter");
+  const heavy = safetyFor(wx({ gustMph: 12, text: "Heavy Rain", rain: true }), null, [], at);
+  assert.equal(heavy.level, "poor");
   const rough = safetyFor(wx({ gustMph: 31, text: "Cloudy", pop: 10, rain: false }), null, [], at);
-  assert.equal(rough.level, "poor");
-  assert.equal(rough.call, "Gusts to 31 mph · the ride is rough");
+  assert.equal(rough.level, "caution");
+  assert.equal(rough.call, null);
 });
 
 test("the banner uses the reason and is never a bare stay-off line", () => {

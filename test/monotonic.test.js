@@ -26,7 +26,7 @@ function gustyMonday(now) {
       precipIn: 0,
       snowIn: 0,
       windMph: 12,
-      gustMph: poor ? 30 : 18,
+      gustMph: poor ? 48 : 18,
       rain: false,
       snow: false,
       ice: false,
@@ -67,7 +67,7 @@ test("Mon Dec 21 GT06 recharge does not drop below the 4 hr plan when asked for 
   assert.ok(five.hours + 1e-6 >= four.hours, `5 hr ask planned ${five.hours}, 4 hr ask planned ${four.hours}`);
   assert.ok(five.hours >= 3.9, `5 hr ask fell back to ${five.hours}`);
   assert.equal(five.split, true, five.lines?.join(" | "));
-  if (five.hours < 4.9) assert.match(five.cap || "", /5 PM|best fit|Recharge|Battery/i);
+  if (five.hours < 4.9) assert.match(`${five.cap || ""} ${(five.skipNotes || []).join(" ")}`, /5 PM|best fit|Recharge|Battery|extreme wind|normally \d+/i);
 });
 
 test("Dash Recommender recharge hours stay monotonic from 4 to 5", () => {

@@ -590,6 +590,8 @@ function chargeSpan(line) {
 
 function dashPlanHtml(plan) {
   const holiday = plan.holidayNote ? `<p class="week-holiday">${esc(plan.holidayNote)}</p>` : "";
+  const wind = plan.windNote ? `<p class="week-callout wind">${esc(plan.windNote)}</p>` : "";
+  const skips = (plan.skipNotes || []).map((note) => `<p class="week-callout skip">${esc(note)}</p>`).join("");
   const summary = plan.summary ? `<p class="dash-summary">${esc(plan.summary)}</p>` : "";
   const goalBits = plan.goal
     ? `<p class="dash-goalchip">${esc(plan.goalChip || "")}</p>${plan.payLabel ? `<p class="dash-pay">${esc(plan.payLabel)}</p>` : ""}${plan.cap ? `<p class="dash-goalcap">${esc(plan.cap)}</p>` : ""}`
@@ -650,7 +652,7 @@ function dashPlanHtml(plan) {
   const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
   const rows = (plan.assumptions || []).map((row) => `<div class="dash-assume"><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join("");
   const assumptions = rows && state.dashNotesOpen ? `<div class="dash-notes">${rows}</div>` : "";
-  return `${holiday}${summary}${goalBits}${list}${assumptions}`;
+  return `${holiday}${wind}${skips}${summary}${goalBits}${list}${assumptions}`;
 }
 
 function persistWeek(patch = {}) {
@@ -822,7 +824,9 @@ function weekDayCards(result) {
     const goal = day.goalChip ? weekField("Goal", weekGoalText(day.goalChip)) : "";
     const notes = [
       day.holidayNote ? `<p class="week-callout holiday">${esc(day.holidayNote)}</p>` : "",
-      day.cap ? `<p class="week-callout warn">${esc(day.cap)}</p>` : "",
+      day.windNote ? `<p class="week-callout wind">${esc(day.windNote)}</p>` : "",
+      ...(day.skipNotes || []).map((note) => `<p class="week-callout skip">${esc(note)}</p>`),
+      day.cap && !(day.skipNotes || []).includes(day.cap) ? `<p class="week-callout warn">${esc(day.cap)}</p>` : "",
     ].join("");
     const other = choiceCount > 1
       ? `<div class="week-foot">

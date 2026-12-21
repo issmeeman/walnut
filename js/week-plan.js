@@ -13,6 +13,7 @@ import {
 } from "./recommend.js";
 import { bandFor, verdictFor } from "./score.js";
 import { holidayInfo, isClosedHoliday } from "./holidays.js";
+import { attachRideNotes } from "./skips.js";
 import { addDays, formatTime, zonedParts, zonedTimeToUtc } from "./time.js";
 import { TZ } from "./util.js";
 
@@ -211,9 +212,10 @@ function moneyFromPlan(plan, extraPerHour) {
   let hours = 0;
   for (const stretch of plan.stretches || []) {
     const pay = payFromScore(stretch.score);
+    const factor = Number(stretch.payFactor) > 0 ? Number(stretch.payFactor) : 1;
     const h = Number(stretch.hours) || 0;
-    low += pay.low * h;
-    high += pay.high * h;
+    low += pay.low * h * factor;
+    high += pay.high * h * factor;
     hours += h;
   }
   const extra = extraPerHour * hours;
@@ -586,7 +588,10 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       dayOptions,
     };
     let plan = planOneDay(planArgs);
-    const choices = collectChoices(plan, planArgs);
+    const scanEnd = endOfDashDay(bounds.start, undefined, outUntil);
+    const noteSlots = buildSlots(bounds.start, scanEnd, { ...(ctx || {}), now: origin });
+    plan = attachRideNotes(plan, { isoDate, start: bounds.start, end: bounds.end, scanEnd, ctx: ctx || {}, slots: noteSlots });
+    const choices = collectChoices(plan, planArgs).map((choice) => attachRideNotes(choice, { isoDate, start: bounds.start, end: bounds.end, scanEnd, ctx: ctx || {}, slots: noteSlots }));
     if (goalMode || ordersMode) {
       if (!plan.ok || !(plan.stretches || []).length) {
         rows.push(emptyDay(isoDate, ordersMode ? orderGoal : goal, looseness, plan.error || plan.summary || "No rideable window that day."));
@@ -648,7 +653,9 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       return {
         hours: choicePlan.plannedHours || hours,
         goalChip: goalMode || ordersMode ? choicePlan.goalChip : "",
-        cap: goalMode || ordersMode ? choicePlan.cap : (choicePlan.cap || ""),
+        cap: choicePlan.cap || "",
+        skipNotes: choicePlan.skipNotes || [],
+        windNote: choicePlan.windNote || "",
         ok: goalMode || ordersMode ? Boolean(choicePlan.reached) : coversAsk(choicePlan, hours),
         windows: choiceWindows,
         when: choiceWindows.map((win) => win.when).join(" + ") || choicePlan.summary || "",
@@ -678,7 +685,9 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       asked: ordersMode ? orderGoal : goalMode ? goal : hours,
       goal: goalMode ? goal : null,
       goalChip: goalMode || ordersMode ? plan.goalChip : "",
-      cap: goalMode || ordersMode ? plan.cap : (plan.cap || (coversAsk(plan, hours) ? "" : (plan.summary || ""))),
+      cap: plan.cap || (goalMode || ordersMode || coversAsk(plan, hours) ? "" : (plan.summary || "")),
+      skipNotes: plan.skipNotes || [],
+      windNote: plan.windNote || "",
       off: false,
       ok: goalMode || ordersMode ? Boolean(plan.reached) : coversAsk(plan, hours),
       error: goalMode || ordersMode ? (plan.cap || "") : (coversAsk(plan, hours) ? "" : (plan.cap || plan.summary || "")),
