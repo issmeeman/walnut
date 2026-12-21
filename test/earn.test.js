@@ -17,9 +17,9 @@ import {
 import { INSIGHTS } from "../js/insights-data.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
-test("the built-in history is 107 dashes, Oct 12 to Dec 20", () => {
-  assert.equal(historyCount(), 107);
-  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-20" });
+test("the built-in history is 108 dashes, Oct 12 to Dec 21", () => {
+  assert.equal(historyCount(), 108);
+  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-21" });
   const sunday = estimatePay(0, 8 * 60 + 59);
   assert.ok(sunday.dates.includes("2026-12-13"));
   const combined = ((23 + 32.9) / (104 + 86)) * 60;
@@ -47,7 +47,7 @@ test("Thursday at 5:03 PM is near the 3–6 PM dash-time check", () => {
 test("a bad morning can land under the usual range", () => {
   const morning = estimatePay(4, 8 * 60 + 30);
   assert.equal(dollars(morning.perHour), "$30");
-  assert.equal(dollars(morning.low), "$23");
+  assert.equal(dollars(morning.low), "$22");
   assert.equal(dollars(morning.high), "$34");
   assert.equal(dollars(morning.floor), "$13");
   assert.ok(morning.floor < morning.low);
@@ -132,7 +132,7 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v44/);
+  assert.match(sw, /walnut-shell-v45/);
   assert.match(sw, /js\/earn\.js/);
 });
 
@@ -162,8 +162,8 @@ test("scoreFit from insights.json is applied on load", () => {
   const baked = JSON.parse(readFileSync(new URL("../data/insights.json", import.meta.url), "utf8"));
   assert.ok(baked.scoreFit);
   assert.deepEqual(INSIGHTS.scoreFit, baked.scoreFit);
-  assert.equal(baked.generatedFrom.dashes, 107);
-  assert.equal(baked.scoreFit.n, 107);
+  assert.equal(baked.generatedFrom.dashes, 108);
+  assert.equal(baked.scoreFit.n, 108);
   const fit = currentScoreFit();
   assert.equal(fit.intercept, baked.scoreFit.intercept);
   assert.equal(fit.slope, baked.scoreFit.slope);
@@ -184,8 +184,9 @@ test("Slow and Okay scores pay about a quarter under the semester fit", () => {
   assert.ok(okay.perHour >= 24 && okay.perHour <= 26, `okay ${okay.perHour}`);
   const fitNow = currentScoreFit();
   assert.ok(Math.abs(slow.perHour - (fitNow.intercept + fitNow.slope * 30) * 0.76) < 1e-6, `slow ${slow.perHour}`);
-  assert.ok(payFromScore(15).perHour < payFromScore(fitNow.minScore).perHour);
+  assert.ok(payFromScore(5).perHour < payFromScore(15).perHour);
   assert.ok(payFromScore(32).perHour > payFromScore(15).perHour);
+  assert.ok(fitNow.minScore <= 15);
   assert.ok(good.perHour >= 28 && good.perHour <= 31, `good ${good.perHour}`);
   assert.ok(busy.perHour >= 32.5 && busy.perHour <= 36, `busy ${busy.perHour}`);
   assert.ok(okay.perHour < okay.rawPerHour * 0.8);

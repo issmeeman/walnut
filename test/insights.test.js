@@ -56,7 +56,7 @@ test("a cold dry weekday morning uses the morning line and does not mention the 
   assert.equal(early.id, "weekday-morning");
   assert.match(early.headline, /Weekday mornings run cooler/);
   assert.match(early.headline, /\$28\/dash hr/);
-  assert.match(early.detail, /33 dashes/);
+  assert.match(early.detail, /34 dashes/);
   assert.match(early.detail, /from more waiting/);
   assert.equal(early.thin, false);
   const late = insightView({ dow: 4, hour: 9, minute: 20 }, coldDry);
@@ -113,11 +113,25 @@ test("the gate rejects a two-dash Friday and a borderline late start", () => {
   assert.equal(INSIGHTS.cards.some((c) => /friday|cold|wet|wind|cvs|supremo/i.test(c.id)), false);
 });
 
+test("a blank active_min stays out of the active-hour average", () => {
+  const csv = readFileSync(new URL("../data/playbook/dashes.csv", import.meta.url), "utf8").trim().split("\n");
+  const last = csv[csv.length - 1].split(",");
+  assert.equal(last[0], "2026-12-21");
+  assert.equal(last[5], "");
+  assert.equal(last[6], "63");
+  assert.equal(baked.generatedFrom.dashes, 108);
+  assert.equal(baked.baseline.n, 108);
+  assert.equal(baked.baseline.activeN, 107);
+  assert.ok(Number.isFinite(baked.baseline.activeHr));
+  assert.ok(baked.baseline.activeHr > 20 && baked.baseline.activeHr < 80);
+  assert.ok(Number.isFinite(baked.baseline.dashHr));
+});
+
 test("insights.json carries the rebuilt scoreFit for the dash log", () => {
-  assert.equal(baked.generatedFrom.dashes, 107);
-  assert.equal(baked.generatedFrom.last, "2026-12-20");
-  assert.equal(baked.scoreFit.n, 107);
-  assert.equal(INSIGHTS.scoreFit.n, 107);
+  assert.equal(baked.generatedFrom.dashes, 108);
+  assert.equal(baked.generatedFrom.last, "2026-12-21");
+  assert.equal(baked.scoreFit.n, 108);
+  assert.equal(INSIGHTS.scoreFit.n, 108);
   assert.ok(Number.isFinite(baked.scoreFit.intercept));
   assert.ok(Number.isFinite(baked.scoreFit.slope));
   assert.ok(baked.scoreFit.band > 0);

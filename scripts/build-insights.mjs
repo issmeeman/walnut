@@ -74,6 +74,22 @@ function mean(xs) {
   return xs.reduce((s, x) => s + x, 0) / xs.length;
 }
 
+function finiteValues(xs) {
+  return xs.filter((n) => Number.isFinite(n));
+}
+
+function meanFinite(xs) {
+  const vals = finiteValues(xs);
+  return vals.length ? mean(vals) : null;
+}
+
+/** Blank active_min stays missing. Number("") is 0 and would make $/active-hr infinite. */
+function optionalMinutes(value) {
+  if (value == null || String(value).trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 function pooled(rows) {
   const minutes = rows.reduce((s, r) => s + r.dash, 0);
   return rows.reduce((s, r) => s + r.pay, 0) / minutes * 60;
@@ -337,10 +353,14 @@ function hourCounts(slice, hours) {
 }
 
 function waitingWord(slice, rest, dashDiff) {
-  const utilDiff = mean(slice.map((r) => r.util)) - mean(rest.map((r) => r.util));
-  const utilP = permP(slice.map((r) => r.util), rest.map((r) => r.util));
-  const actDiff = mean(slice.map((r) => r.actHr)) - mean(rest.map((r) => r.actHr));
-  const actP = permP(slice.map((r) => r.actHr), rest.map((r) => r.actHr));
+  const sliceUtil = finiteValues(slice.map((r) => r.util));
+  const restUtil = finiteValues(rest.map((r) => r.util));
+  const sliceAct = finiteValues(slice.map((r) => r.actHr));
+  const restAct = finiteValues(rest.map((r) => r.actHr));
+  const utilDiff = meanFinite(sliceUtil) - meanFinite(restUtil);
+  const utilP = permP(sliceUtil, restUtil);
+  const actDiff = meanFinite(sliceAct) - meanFinite(restAct);
+  const actP = permP(sliceAct, restAct);
   if (!(utilP < 0.05 && Math.abs(utilDiff) >= 0.1)) return null;
   if (actP < 0.05 && Math.sign(actDiff) === Math.sign(dashDiff) && Math.abs(actDiff) >= 5) return null;
   return utilDiff > 0 ? "less" : "more";
@@ -418,7 +438,7 @@ const rows = dashCsv.map((d) => {
   const w = byHour.get(`${d.date}T${String(hour).padStart(2, "0")}`) || null;
   const pay = Number(d.pay);
   const dash = Number(d.dash_min);
-  const active = Number(d.active_min);
+  const active = optionalMinutes(d.active_min);
   const joined = scoredJoin.get(`${d.date}T${d.start}`);
   let score = null;
   try {
@@ -441,8 +461,8 @@ const rows = dashCsv.map((d) => {
     active,
     tasks: Number(d.tasks),
     dashHr: (pay / dash) * 60,
-    actHr: (pay / active) * 60,
-    util: active / dash,
+    actHr: active == null ? null : (pay / active) * 60,
+    util: active == null ? null : active / dash,
     temp: w ? w.temp : null,
     wind: w ? w.wind : null,
     wet: w ? wetHour(w) : false,
@@ -654,7 +674,8 @@ const payload = {
     n: rows.length,
     dashHr: round2(mean(rows.map((r) => r.dashHr))),
     pooled: round2(pooled(rows)),
-    activeHr: round2(mean(rows.map((r) => r.actHr))),
+    activeHr: round2(meanFinite(rows.map((r) => r.actHr))),
+    activeN: rows.filter((r) => Number.isFinite(r.actHr)).length,
   },
   weatherJoin: {
     source: "open-meteo-archive",

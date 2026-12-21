@@ -16,9 +16,9 @@ export const INSIGHTS = {
       "n": 21,
       "mean": 39.4,
       "pooled": 38.48,
-      "diff": 7.89,
-      "pooledDiff": 7.51,
-      "p": 0.0003,
+      "diff": 8.02,
+      "pooledDiff": 7.59,
+      "p": 0.0001,
       "hourN": {
         "17": 9,
         "18": 7,
@@ -45,37 +45,37 @@ export const INSIGHTS = {
       ],
       "specificity": 2,
       "headline": "Weekday mornings run cooler · about $28/dash hr",
-      "detail": "33 dashes · $6 under your other hours",
-      "n": 33,
-      "mean": 29.13,
-      "pooled": 27.88,
-      "diff": -5.67,
-      "pooledDiff": -6.46,
-      "p": 0.0016,
+      "detail": "34 dashes · $7 under your other hours",
+      "n": 34,
+      "mean": 28.87,
+      "pooled": 27.73,
+      "diff": -5.93,
+      "pooledDiff": -6.6,
+      "p": 0.001,
       "hourN": {
         "5": 0,
         "6": 0,
         "7": 0,
-        "8": 28,
+        "8": 29,
         "9": 5
       },
       "waiting": "more"
     }
   ],
   "scoreFit": {
-    "intercept": 16.9,
-    "slope": 0.35,
+    "intercept": 16.8,
+    "slope": 0.36,
     "band": 8,
-    "minScore": 27,
+    "minScore": 14,
     "maxScore": 83,
-    "n": 107
+    "n": 108
   },
   "deliveryStats": {
-    "avgPay": 9.89,
+    "avgPay": 9.93,
     "lowPay": 8.08,
     "highPay": 12.44,
     "deliveries": 601,
-    "dashes": 107
+    "dashes": 108
   },
   "payKeep": 0.76
 };
