@@ -8,7 +8,7 @@ import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.
 import { OUT_UNTIL_CHOICES, chargeReadout, clampBatteryPct, clampBreakMin, outUntilLabel, phoneReadout, recommendDash } from "./recommend.js";
 import { loadDashGoalPrefs, parseGoalDollars, recommendGoal, saveDashGoalPrefs } from "./goal-plan.js";
 import { parseOrderGoal, recommendOrders } from "./order-plan.js";
-import { applyWeekChoice, dayLabel, goalForDate, hoursForDate, loadWeekPlan, ordersForDate, parseWeekHours, planWeek, saveWeekPlan, scheduledDates, weekPlanIcs } from "./week-plan.js";
+import { applyWeekChoice, dayLabel, goalForDate, hoursForDate, loadWeekPlan, ordersForDate, parseMaxHours, parseWeekHours, parseWeeklyGoal, planWeek, refreshWeekTotals, saveWeekPlan, scheduledDates, weekPlanIcs } from "./week-plan.js";
 import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine, spareScooterIdFor } from "./scooters.js";
 import { scooterLogo } from "./scooter-logos.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
@@ -684,7 +684,16 @@ function weekContext() {
 
 function buildWeekSchedule() {
   const prefs = persistWeek();
-  if (prefs.unit === "orders") {
+  if (prefs.hoursMode === "weekly") {
+    const goal = parseWeeklyGoal(prefs.weeklyGoal);
+    const cap = parseMaxHours(prefs.maxHours);
+    if (goal.error || cap.error) {
+      state.weekError = goal.error || cap.error;
+      state.weekResult = null;
+      renderWeekSheet();
+      return;
+    }
+  } else if (prefs.unit === "orders") {
     if (prefs.hoursMode === "same") {
       const parsed = parseOrderGoal(prefs.sameOrders);
       if (parsed.error) {
@@ -754,7 +763,7 @@ function buildWeekSchedule() {
     }
   }
   state.weekError = "";
-  state.weekResult = planWeek({
+  const built = planWeek({
     now: state.clock,
     days: state.week.days,
     start: state.week.start,
@@ -763,6 +772,8 @@ function buildWeekSchedule() {
     sameHours: state.week.sameHours,
     sameGoal: state.week.sameGoal,
     sameOrders: state.week.sameOrders,
+    weeklyGoal: state.week.weeklyGoal,
+    maxHours: state.week.maxHours,
     dayHours: state.week.dayHours,
     dayGoals: state.week.dayGoals,
     dayOrders: state.week.dayOrders,
@@ -770,6 +781,13 @@ function buildWeekSchedule() {
     shifts: state.log.shifts,
     options: dashOptions(),
   });
+  if (!built?.ok) {
+    state.weekError = built?.error || "Could not build that week.";
+    state.weekResult = null;
+    renderWeekSheet();
+    return;
+  }
+  state.weekResult = built;
   persistWeek({ built: true });
   renderWeekSheet();
 }
@@ -862,9 +880,19 @@ function renderWeekSheet() {
   const dayPills = [1, 2, 3, 4, 5, 6, 7].map((n) =>
     `<button type="button" class="week-pill${prefs.days === n ? " on" : ""}" data-action="week-days" data-days="${n}" aria-pressed="${prefs.days === n ? "true" : "false"}">${n}</button>`
   ).join("");
+  const weeklyMode = prefs.hoursMode === "weekly";
   const goalMode = prefs.unit === "goal";
   const ordersMode = prefs.unit === "orders";
-  const customRows = prefs.hoursMode === "custom"
+  const customRows = weeklyMode
+    ? `<div class="week-goal-inputs">
+        <label class="week-hours">Weekly $ goal
+          <input id="week-weekly-goal" type="number" inputmode="decimal" min="10" step="10" value="${esc(String(prefs.weeklyGoal ?? 300))}" aria-label="Weekly dollar goal">
+        </label>
+        <label class="week-hours">Max hours
+          <input id="week-max-hours" type="number" inputmode="decimal" min="1" step="0.5" placeholder="Optional" value="${esc(prefs.maxHours === "" || prefs.maxHours == null ? "" : String(prefs.maxHours))}" aria-label="Max hours this week">
+        </label>
+      </div>`
+    : prefs.hoursMode === "custom"
     ? `<div class="week-custom">${dates.map((iso) => {
       const amount = ordersMode ? ordersForDate(prefs, iso) : goalMode ? goalForDate(prefs, iso) : hoursForDate(prefs, iso);
       const label = dayLabel(iso);
@@ -897,15 +925,16 @@ function renderWeekSheet() {
         <button type="button" class="week-seg-btn${prefs.start === "today" ? " on" : ""}" data-action="week-start" data-start="today" aria-pressed="${prefs.start === "today" ? "true" : "false"}">Start today</button>
         <button type="button" class="week-seg-btn${prefs.start === "tomorrow" ? " on" : ""}" data-action="week-start" data-start="tomorrow" aria-pressed="${prefs.start === "tomorrow" ? "true" : "false"}">Start tomorrow</button>
       </div>
-      <div class="week-seg" role="group" aria-label="Hours mode">
+      <div class="week-seg modes" role="group" aria-label="Hours mode">
         <button type="button" class="week-seg-btn${prefs.hoursMode === "same" ? " on" : ""}" data-action="week-mode" data-mode="same" aria-pressed="${prefs.hoursMode === "same" ? "true" : "false"}">Same each day</button>
         <button type="button" class="week-seg-btn${prefs.hoursMode === "custom" ? " on" : ""}" data-action="week-mode" data-mode="custom" aria-pressed="${prefs.hoursMode === "custom" ? "true" : "false"}">Custom per day</button>
+        <button type="button" class="week-seg-btn${weeklyMode ? " on" : ""}" data-action="week-mode" data-mode="weekly" aria-pressed="${weeklyMode ? "true" : "false"}">Weekly $ Goal</button>
       </div>
-      <div class="week-seg week-unit" role="group" aria-label="Plan by hours, dollars, or orders">
+      ${weeklyMode ? "" : `<div class="week-seg week-unit" role="group" aria-label="Plan by hours, dollars, or orders">
         <button type="button" class="week-seg-btn${!goalMode && !ordersMode ? " on" : ""}" data-action="week-unit" data-unit="hrs" aria-pressed="${!goalMode && !ordersMode ? "true" : "false"}">hrs</button>
         <button type="button" class="week-seg-btn${goalMode ? " on" : ""}" data-action="week-unit" data-unit="goal" aria-pressed="${goalMode ? "true" : "false"}">$</button>
         <button type="button" class="week-seg-btn${ordersMode ? " on" : ""}" data-action="week-unit" data-unit="orders" aria-pressed="${ordersMode ? "true" : "false"}">orders</button>
-      </div>
+      </div>`}
       ${customRows}
       <button type="button" class="primary dash-go week-build" data-action="week-build">Build schedule</button>
       ${result ? `<button type="button" class="week-export" data-action="week-export">Add to calendar</button>` : ""}
@@ -2297,7 +2326,7 @@ function bind() {
       if (state.week.built) buildWeekSchedule();
       else renderWeekSheet();
     } else if (action === "week-mode") {
-      persistWeek({ hoursMode: el.dataset.mode === "custom" ? "custom" : "same" });
+      persistWeek({ hoursMode: el.dataset.mode === "custom" ? "custom" : el.dataset.mode === "weekly" ? "weekly" : "same" });
       if (state.week.hoursMode === "custom") seedCustomHours();
       if (state.week.built) buildWeekSchedule();
       else renderWeekSheet();
@@ -2321,10 +2350,10 @@ function bind() {
       const day = state.weekResult?.days?.find((row) => row.date === el.dataset.date);
       if (day?.choices?.length > 1) {
         const next = applyWeekChoice(day, (day.pick || 0) + 1);
-        state.weekResult = {
+        state.weekResult = refreshWeekTotals({
           ...state.weekResult,
           days: state.weekResult.days.map((row) => (row.date === day.date ? next : row)),
-        };
+        });
         renderWeekSheet();
       }
     } else if (action === "week-export") {
@@ -2337,6 +2366,14 @@ function bind() {
       link.click();
       URL.revokeObjectURL(url);
     } else if (action === "week-build") {
+      const weeklyGoalInput = document.getElementById("week-weekly-goal");
+      const maxHoursInput = document.getElementById("week-max-hours");
+      if (weeklyGoalInput || maxHoursInput) {
+        persistWeek({
+          weeklyGoal: weeklyGoalInput ? weeklyGoalInput.value : state.week.weeklyGoal,
+          maxHours: maxHoursInput ? maxHoursInput.value : state.week.maxHours,
+        });
+      }
       const same = document.getElementById("week-same-hours");
       if (same) {
         persistWeek(state.week.unit === "goal" ? { sameGoal: same.value } : state.week.unit === "orders" ? { sameOrders: same.value } : { sameHours: same.value });
@@ -2436,6 +2473,12 @@ function bind() {
       else if (state.dashUnit === "orders") state.dashOrders = event.target.value;
       else state.dashHours = event.target.value;
       persistDashPrefs();
+    }
+    if (event.target?.id === "week-weekly-goal") {
+      persistWeek({ weeklyGoal: event.target.value, built: state.week.built });
+    }
+    if (event.target?.id === "week-max-hours") {
+      persistWeek({ maxHours: event.target.value, built: state.week.built });
     }
     if (event.target?.id === "week-same-hours") {
       persistWeek(state.week.unit === "goal"

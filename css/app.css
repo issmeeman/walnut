@@ -1301,6 +1301,21 @@ body.week-lock { overflow: hidden; }
   border-radius: 12px;
   background: rgba(8, 16, 32, 0.22);
 }
+.week-seg.modes {
+  grid-template-columns: 1fr 1fr 1.15fr;
+}
+.week-seg.modes .week-seg-btn {
+  font-size: 0.68rem;
+  padding: 0 4px;
+  line-height: 1.15;
+}
+.week-goal-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.week-goal-inputs .week-hours { margin-top: 0; }
 .week-hours, .week-custom { margin-top: 10px; }
 .week-hours { color: rgba(255, 255, 255, 0.94); }
 .week-hours input, .week-custom-row input {
