@@ -505,7 +505,7 @@ export function collectChoices(best, args, limit = 4) {
 export function weekPlanIcs(result) {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Walnut//Week plan//EN", "CALSCALE:GREGORIAN"];
   for (const day of result?.days || []) {
-    if (day.off || !(day.windows || []).length) continue;
+    if (day.off || day.skipped || !(day.windows || []).length) continue;
     day.windows.forEach((win, i) => {
       const stamp = (iso) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
       lines.push("BEGIN:VEVENT");
@@ -776,7 +776,18 @@ export function refreshWeekTotals(result) {
   };
 }
 
-function planWeeklyGoal({ prefs, dates, origin, pace, ctx, shifts, options }) {
+function skippedDay(isoDate, looseness) {
+  return {
+    ...emptyDay(isoDate, 0, looseness, "Skipped"),
+    off: true,
+    skipped: true,
+    ok: true,
+    when: "Skipped",
+    error: "",
+  };
+}
+
+function planWeeklyGoal({ prefs, dates, origin, pace, ctx, shifts, options, skipped = [], locks = {} }) {
   const goalParsed = parseWeeklyGoal(prefs.weeklyGoal);
   const maxParsed = parseMaxHours(prefs.maxHours);
   if (goalParsed.error) return { ok: false, error: goalParsed.error, days: [], summary: "", prefs, dates };
@@ -784,15 +795,25 @@ function planWeeklyGoal({ prefs, dates, origin, pace, ctx, shifts, options }) {
   const goal = goalParsed.dollars;
   const maxHours = maxParsed.hours;
   const outUntil = options?.outUntil || "23:59";
+  const skipSet = new Set(skipped || []);
+  const lockMap = locks && typeof locks === "object" ? locks : {};
   const prepared = [];
   const rows = [];
   let anyLoose = false;
+  let lockedHours = 0;
+  let lockedLow = 0;
+  let lockedHigh = 0;
 
   for (const isoDate of dates) {
     const bounds = dayBounds(origin, isoDate, undefined, outUntil);
     const looseness = loosenessFor(origin, isoDate);
     if (looseness.show) anyLoose = true;
     const holiday = holidayInfo(isoDate);
+    if (skipSet.has(isoDate) && !isClosedHoliday(isoDate)) {
+      rows.push(skippedDay(isoDate, looseness));
+      prepared.push(null);
+      continue;
+    }
     if (isClosedHoliday(isoDate)) {
       rows.push({
         ...emptyDay(isoDate, 0, looseness, holiday.note),
@@ -819,12 +840,24 @@ function planWeeklyGoal({ prefs, dates, origin, pace, ctx, shifts, options }) {
       prepared.push(null);
       continue;
     }
+    const locked = lockMap[isoDate];
+    if (locked && (locked.windows || []).length) {
+      rows.push({ ...locked, locked: true, skipped: false, off: false });
+      prepared.push(null);
+      lockedHours += Number(locked.hours) || 0;
+      lockedLow += Number(locked.pay?.low) || 0;
+      lockedHigh += Number(locked.pay?.high) || 0;
+      continue;
+    }
     rows.push(null);
     prepared.push(day);
   }
 
   const openDays = prepared.filter(Boolean);
-  const picked = chooseWeeklyPlan(openDays, goal, maxHours);
+  const lockedMid = (lockedLow + lockedHigh) / 2;
+  const remainGoal = Math.max(0, goal - lockedMid);
+  const remainMax = maxHours == null ? null : Math.max(0, Math.round((maxHours - lockedHours) * 2) / 2);
+  const picked = chooseWeeklyPlan(openDays, remainGoal, remainMax);
   let openIndex = 0;
   for (let i = 0; i < rows.length; i++) {
     if (rows[i]) continue;
@@ -865,8 +898,16 @@ function planWeeklyGoal({ prefs, dates, origin, pace, ctx, shifts, options }) {
     days: rows,
     note: anyLoose ? LOOSE_NOTE : "",
     pace,
+    skipped: [...skipSet],
+    locks: lockMap,
+    planInput: { prefs, dates, origin, pace, ctx, shifts, options },
   });
   return result;
+}
+
+export function rebalanceWeeklyGoal(result, { skipped = result?.skipped || [], locks = result?.locks || {} } = {}) {
+  if (!result?.weekly || !result.planInput) return result;
+  return planWeeklyGoal({ ...result.planInput, skipped, locks });
 }
 
 export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoal, sameOrders, weeklyGoal, maxHours, dayHours, dayGoals, dayOrders, ctx, shifts, options } = {}) {

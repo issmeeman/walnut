@@ -201,5 +201,5 @@ test("Out until picker and v30 shell are wired", () => {
   assert.match(app, /data-setting="outUntil"/);
   assert.match(app, /visibilitychange/);
   assert.match(app, /state.weekResult = null/);
-  assert.match(sw, /walnut-shell-v41/);
+  assert.match(sw, /walnut-shell-v42/);
 });

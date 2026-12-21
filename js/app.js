@@ -8,7 +8,7 @@ import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.
 import { OUT_UNTIL_CHOICES, chargeReadout, clampBatteryPct, clampBreakMin, outUntilLabel, phoneReadout, recommendDash } from "./recommend.js";
 import { loadDashGoalPrefs, parseGoalDollars, recommendGoal, saveDashGoalPrefs } from "./goal-plan.js";
 import { parseOrderGoal, recommendOrders } from "./order-plan.js";
-import { applyWeekChoice, dayLabel, goalForDate, hoursForDate, loadWeekPlan, ordersForDate, parseMaxHours, parseWeekHours, parseWeeklyGoal, planWeek, refreshWeekTotals, saveWeekPlan, scheduledDates, weekPlanIcs } from "./week-plan.js";
+import { applyWeekChoice, dayLabel, goalForDate, hoursForDate, loadWeekPlan, ordersForDate, parseMaxHours, parseWeekHours, parseWeeklyGoal, planWeek, rebalanceWeeklyGoal, refreshWeekTotals, saveWeekPlan, scheduledDates, weekPlanIcs } from "./week-plan.js";
 import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine, spareScooterIdFor } from "./scooters.js";
 import { scooterLogo } from "./scooter-logos.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
@@ -808,6 +808,11 @@ function weekField(label, value) {
 function weekDayCards(result) {
   return (result.days || []).map((day) => {
     const date = weekCardDate(day.label);
+    if (day.skipped) {
+      return `<li class="week-day off skipped">
+        <div class="week-day-top"><b>${esc(date)}</b><span class="week-skip-actions"><span class="week-off">Skipped</span><button type="button" class="week-restore" data-action="week-restore" data-date="${esc(day.date)}">Restore</button></span></div>
+      </li>`;
+    }
     if (day.off) {
       const holiday = day.holidayNote || (day.holiday ? day.when : "");
       return `<li class="week-day off${day.holiday ? " holiday" : ""}">
@@ -846,10 +851,15 @@ function weekDayCards(result) {
       ...(day.skipNotes || []).map((note) => `<p class="week-callout skip">${esc(note)}</p>`),
       day.cap && !(day.skipNotes || []).includes(day.cap) ? `<p class="week-callout warn">${esc(day.cap)}</p>` : "",
     ].join("");
-    const other = choiceCount > 1
+    const weekly = Boolean(result.weekly);
+    const showFoot = weekly || choiceCount > 1;
+    const other = showFoot
       ? `<div class="week-foot">
           ${pick > 0 ? `<span class="week-pick">${pick + 1} of ${choiceCount}</span>` : `<span></span>`}
-          <button type="button" class="week-other" data-action="week-other" data-date="${esc(day.date)}">Other hours</button>
+          <span class="week-foot-actions">
+            ${choiceCount > 1 ? `<button type="button" class="week-other" data-action="week-other" data-date="${esc(day.date)}">Other hours</button>` : ""}
+            ${weekly ? `<button type="button" class="week-skip" data-action="week-skip" data-date="${esc(day.date)}">Skip day</button>` : ""}
+          </span>
         </div>`
       : "";
     return `<li class="week-day" data-band="${esc(day.band || "okay")}">
@@ -2350,12 +2360,35 @@ function bind() {
       const day = state.weekResult?.days?.find((row) => row.date === el.dataset.date);
       if (day?.choices?.length > 1) {
         const next = applyWeekChoice(day, (day.pick || 0) + 1);
-        state.weekResult = refreshWeekTotals({
-          ...state.weekResult,
-          days: state.weekResult.days.map((row) => (row.date === day.date ? next : row)),
-        });
+        if (state.weekResult.weekly) {
+          const locks = { ...(state.weekResult.locks || {}), [day.date]: next };
+          state.weekResult = rebalanceWeeklyGoal(state.weekResult, {
+            skipped: state.weekResult.skipped || [],
+            locks,
+          });
+        } else {
+          state.weekResult = refreshWeekTotals({
+            ...state.weekResult,
+            days: state.weekResult.days.map((row) => (row.date === day.date ? next : row)),
+          });
+        }
         renderWeekSheet();
       }
+    } else if (action === "week-skip") {
+      if (!state.weekResult?.weekly) return;
+      const locks = { ...(state.weekResult.locks || {}) };
+      delete locks[el.dataset.date];
+      const skipped = [...new Set([...(state.weekResult.skipped || []), el.dataset.date])];
+      state.weekResult = rebalanceWeeklyGoal(state.weekResult, { skipped, locks });
+      renderWeekSheet();
+    } else if (action === "week-restore") {
+      if (!state.weekResult?.weekly) return;
+      const skipped = (state.weekResult.skipped || []).filter((date) => date !== el.dataset.date);
+      state.weekResult = rebalanceWeeklyGoal(state.weekResult, {
+        skipped,
+        locks: state.weekResult.locks || {},
+      });
+      renderWeekSheet();
     } else if (action === "week-export") {
       if (!state.weekResult) return;
       const blob = new Blob([weekPlanIcs(state.weekResult)], { type: "text/calendar" });

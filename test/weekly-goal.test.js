@@ -9,6 +9,7 @@ import {
   parseMaxHours,
   parseWeeklyGoal,
   planWeek,
+  rebalanceWeeklyGoal,
   refreshWeekTotals,
   weekPlanIcs,
 } from "../js/week-plan.js";
@@ -148,6 +149,55 @@ test("Other hours updates the weekly totals, and calendar export skips days off"
       assert.doesNotMatch(ics, new RegExp(`SUMMARY:Walnut dash · ${row.label}`));
     }
   }
+  const stamp = new Date(chosen.windows[0].start).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  assert.match(ics, new RegExp(`DTSTART:${stamp}`));
+});
+
+test("Skip day rebalances onto a day off, and Restore puts the week back", () => {
+  const now = at(2026, 12, 20, 12, 0);
+  const week = weekly({
+    now, days: 4, start: "tomorrow", weeklyGoal: 90, maxHours: "",
+    ctx: ctxAt(now),
+  });
+  const scheduled = worked(week);
+  const off = week.days.find((day) => day.off && !day.holiday);
+  assert.ok(scheduled.length >= 1 && off, week.days.map((day) => `${day.date}:${day.off ? day.when : day.hours}`).join(", "));
+  const skippedDate = scheduled[0].date;
+  const skipped = rebalanceWeeklyGoal(week, { skipped: [skippedDate], locks: {} });
+  const skippedRow = skipped.days.find((day) => day.date === skippedDate);
+  assert.equal(skippedRow.skipped, true);
+  assert.equal(skippedRow.when, "Skipped");
+  assert.equal((skippedRow.windows || []).length, 0);
+  const pulled = skipped.days.find((day) => day.date === off.date);
+  assert.equal(pulled.off, false, `expected ${off.date} to come back on: ${skipped.days.map((day) => `${day.date}:${day.skipped ? "skipped" : day.off ? "off" : day.hours}`).join(", ")}`);
+  const mid = (skipped.payLow + skipped.payHigh) / 2;
+  assert.ok(mid + 1e-6 >= 90, skipped.summary);
+  const ics = weekPlanIcs(skipped);
+  assert.doesNotMatch(ics, new RegExp(`SUMMARY:Walnut dash · ${skippedRow.label}`));
+  const restored = rebalanceWeeklyGoal(skipped, { skipped: [], locks: {} });
+  assert.equal(restored.days.find((day) => day.date === skippedDate).skipped, undefined);
+  assert.ok(worked(restored).some((day) => day.date === skippedDate));
+  assert.ok((restored.payLow + restored.payHigh) / 2 + 1e-6 >= 90, restored.summary);
+});
+
+test("Other hours locks that window and rebalances the other days within max hours", () => {
+  const now = at(2026, 12, 20, 12, 0);
+  const week = weekly({
+    now, days: 4, start: "tomorrow", weeklyGoal: 120, maxHours: 6,
+    ctx: ctxAt(now),
+  });
+  assert.ok(week.totalHours <= 6 + 1e-6, week.summary);
+  const day = worked(week).find((row) => (row.choices || []).length > 1);
+  assert.ok(day, week.days.map((row) => `${row.date}:${row.choices?.length || 0}`).join(", "));
+  const chosen = applyWeekChoice(day, 1);
+  assert.notEqual(chosen.when, day.when);
+  const next = rebalanceWeeklyGoal(week, { skipped: [], locks: { [day.date]: chosen } });
+  const locked = next.days.find((row) => row.date === day.date);
+  assert.equal(locked.when, chosen.when);
+  assert.equal(locked.locked, true);
+  assert.ok(next.totalHours <= 6 + 1e-6, `rebalanced to ${next.totalHours} hr: ${next.summary}`);
+  if (week.reached) assert.equal(next.reached, true, next.summary);
+  const ics = weekPlanIcs(next);
   const stamp = new Date(chosen.windows[0].start).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
   assert.match(ics, new RegExp(`DTSTART:${stamp}`));
 });

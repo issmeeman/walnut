@@ -1327,6 +1327,10 @@ body.week-lock { overflow: hidden; }
   border-color: rgba(255, 255, 255, 0.22);
   color: #fff;
 }
+.week-hours input::placeholder, .week-custom-row input::placeholder {
+  color: rgba(255, 255, 255, 0.78);
+  opacity: 1;
+}
 .week-custom { display: grid; gap: 6px; }
 .week-custom-row {
   display: grid;
@@ -1511,7 +1515,12 @@ body.week-lock { overflow: hidden; }
   font-size: 0.7rem;
   font-weight: 720;
 }
-.week-other, .week-export {
+.week-foot-actions, .week-skip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.week-other, .week-skip, .week-restore, .week-export {
   margin-top: 0;
   border: 0;
   background: rgba(255, 255, 255, 0.12);
@@ -1521,6 +1530,9 @@ body.week-lock { overflow: hidden; }
   padding: 0 10px;
   font-size: 0.72rem;
   font-weight: 740;
+}
+.week-skip, .week-restore {
+  background: rgba(255, 255, 255, 0.16);
 }
 .week-export { width: 100%; margin-top: 8px; }
 .week-unit { margin-top: 8px; grid-template-columns: 1fr 1fr 1.2fr; }
