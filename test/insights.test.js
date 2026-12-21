@@ -115,23 +115,22 @@ test("the gate rejects a two-dash Friday and a borderline late start", () => {
 
 test("a blank active_min stays out of the active-hour average", () => {
   const csv = readFileSync(new URL("../data/playbook/dashes.csv", import.meta.url), "utf8").trim().split("\n");
-  const last = csv[csv.length - 1].split(",");
-  assert.equal(last[0], "2026-12-21");
-  assert.equal(last[5], "");
-  assert.equal(last[6], "63");
-  assert.equal(baked.generatedFrom.dashes, 108);
-  assert.equal(baked.baseline.n, 108);
-  assert.equal(baked.baseline.activeN, 107);
+  const morning = csv.find((line) => line.startsWith("2026-12-21,Mon,08:57,")).split(",");
+  assert.equal(morning[5], "");
+  assert.equal(morning[6], "63");
+  assert.equal(baked.generatedFrom.dashes, 109);
+  assert.equal(baked.baseline.n, 109);
+  assert.equal(baked.baseline.activeN, 108);
   assert.ok(Number.isFinite(baked.baseline.activeHr));
   assert.ok(baked.baseline.activeHr > 20 && baked.baseline.activeHr < 80);
   assert.ok(Number.isFinite(baked.baseline.dashHr));
 });
 
 test("insights.json carries the rebuilt scoreFit for the dash log", () => {
-  assert.equal(baked.generatedFrom.dashes, 108);
+  assert.equal(baked.generatedFrom.dashes, 109);
   assert.equal(baked.generatedFrom.last, "2026-12-21");
-  assert.equal(baked.scoreFit.n, 108);
-  assert.equal(INSIGHTS.scoreFit.n, 108);
+  assert.equal(baked.scoreFit.n, 109);
+  assert.equal(INSIGHTS.scoreFit.n, 109);
   assert.ok(Number.isFinite(baked.scoreFit.intercept));
   assert.ok(Number.isFinite(baked.scoreFit.slope));
   assert.ok(baked.scoreFit.band > 0);

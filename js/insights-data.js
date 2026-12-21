@@ -16,9 +16,9 @@ export const INSIGHTS = {
       "n": 21,
       "mean": 39.4,
       "pooled": 38.48,
-      "diff": 8.02,
-      "pooledDiff": 7.59,
-      "p": 0.0001,
+      "diff": 7.86,
+      "pooledDiff": 7.5,
+      "p": 0.0002,
       "hourN": {
         "17": 9,
         "18": 7,
@@ -49,8 +49,8 @@ export const INSIGHTS = {
       "n": 34,
       "mean": 28.87,
       "pooled": 27.73,
-      "diff": -5.93,
-      "pooledDiff": -6.6,
+      "diff": -6.07,
+      "pooledDiff": -6.68,
       "p": 0.001,
       "hourN": {
         "5": 0,
@@ -63,19 +63,19 @@ export const INSIGHTS = {
     }
   ],
   "scoreFit": {
-    "intercept": 16.8,
-    "slope": 0.36,
+    "intercept": 17.7,
+    "slope": 0.34,
     "band": 8,
     "minScore": 14,
     "maxScore": 83,
-    "n": 108
+    "n": 109
   },
   "deliveryStats": {
     "avgPay": 9.93,
-    "lowPay": 8.08,
-    "highPay": 12.44,
-    "deliveries": 601,
-    "dashes": 108
+    "lowPay": 8.12,
+    "highPay": 12.4,
+    "deliveries": 605,
+    "dashes": 109
   },
   "payKeep": 0.76
 };
