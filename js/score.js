@@ -1,5 +1,6 @@
 import { periodOn } from "./academic.js";
 import { cvsAssessment } from "./cvs.js";
+import { holidayInfo } from "./holidays.js";
 import { applyLearning, EMPTY_LEARNING, stretchAdjust } from "./learn.js";
 import { HOME, clamp, finite } from "./util.js";
 import { bucketKey, DAY_NAMES, zonedParts } from "./time.js";
@@ -202,38 +203,25 @@ export function campusPoints(parts, academic) {
 
 export function holidayPoints(parts, holidays) {
   const names = (holidays || []).filter((h) => h.date === parts.isoDate).map((h) => h.name);
+  const info = holidayInfo(parts.isoDate);
   let pts = 0;
   const labels = [];
-  if (names.some((n) => /thanksgiving/i.test(n))) {
-    pts -= 16;
+  if (info?.closed) {
+    pts -= 36;
+    labels.push(info.name);
+  } else if (info?.kind === "early") {
+    labels.push(info.name);
+    if (parts.hour >= (info.closeHour ?? 20) - 1) pts -= 18;
+    else if (parts.hour >= 16) pts -= 10;
+    else pts -= 4;
+  }
+  if (!info && names.some((n) => /thanksgiving/i.test(n))) {
+    pts -= 36;
     labels.push("Thanksgiving");
-  }
-  if (parts.month === 12 && parts.day === 25) {
-    pts -= 16;
-    labels.push("Christmas Day");
-  }
-  if (parts.month === 12 && parts.day === 24 && parts.hour >= 16) {
-    pts -= 8;
-    labels.push("Christmas Eve");
-  }
-  if (parts.month === 12 && parts.day === 31 && parts.hour >= 17) {
-    pts += 8;
-    labels.push("New Year's Eve");
-  }
-  if (parts.month === 1 && parts.day === 1 && parts.hour < 10) {
-    pts -= 4;
-    labels.push("New Year's morning");
-  } else if (parts.month === 1 && parts.day === 1 && parts.hour <= 14) {
-    pts += 5;
-    labels.push("New Year's Day midday");
-  }
-  if (parts.month === 7 && parts.day === 4 && parts.hour >= 12 && parts.hour <= 20) {
-    pts -= 4;
-    labels.push("July 4th");
   }
   const known = [...new Set(labels)];
   const extra = names.filter((n) => !known.some((k) => n.toLowerCase().includes(k.toLowerCase().slice(0, 8))));
-  return { points: pts, label: known.join(", "), names: [...known, ...extra] };
+  return { points: pts, label: known.join(", "), names: [...known, ...extra], closed: Boolean(info?.closed), info };
 }
 
 export function paydayPoints(parts) {
@@ -550,6 +538,11 @@ function lookupWeather(date, ctx, typical) {
   return null;
 }
 
+function contextPlanningCvs(ctx, parts) {
+  if (ctx?.planning) return { active: false, points: 0 };
+  return cvsAssessment(parts, ctx.cvsLogs);
+}
+
 function rawComponents(date, ctx, typical) {
   const parts = zonedParts(date);
   const wx = lookupWeather(date, ctx, typical);
@@ -558,7 +551,7 @@ function rawComponents(date, ctx, typical) {
   let campusPts = campus.points;
   let holidayPts = holiday.points;
   let softened = false;
-  if (campusPts + holidayPts < -22 && campusPts + holidayPts !== 0) {
+  if (!holiday.closed && campusPts + holidayPts < -22 && campusPts + holidayPts !== 0) {
     const s = -22 / (campusPts + holidayPts);
     campusPts *= s;
     holidayPts *= s;
@@ -571,7 +564,7 @@ function rawComponents(date, ctx, typical) {
   const pro = typical ? { points: 0, notes: [] } : proPoints(ctx.games, date);
   const news = typical ? { points: 0, hits: [] } : newsPoints(ctx.headlines, date);
   const pay = paydayPoints(parts);
-  const cvs = cvsAssessment(parts, ctx.cvsLogs);
+  const cvs = contextPlanningCvs(ctx, parts);
   const components = {
     baseline: baselinePoints(parts.dow, parts.hour),
     hospital: hospitalPoints(parts.hour),
@@ -646,8 +639,9 @@ export function scoreAt(date, ctx) {
   const typicalStretch = stretchAdjust(date, typical.parts, learning.stretches, typicalPre);
   const rawSum = preStretch + stretch.points;
   const typicalRaw = typicalPre + typicalStretch.points;
-  const score = clamp(rawSum, 0, 100);
-  const typicalScore = clamp(typicalRaw, 0, 100);
+  const closedHoliday = Boolean(actual.holiday?.closed);
+  const score = closedHoliday ? clamp(Math.min(rawSum, 16), 0, 100) : clamp(rawSum, 0, 100);
+  const typicalScore = closedHoliday ? clamp(Math.min(typicalRaw, 16), 0, 100) : clamp(typicalRaw, 0, 100);
   const safety = safetyFor(actual.wx, context.aqi, context.alerts, date);
   const visual = visualFor(score, safety.level);
   const band = bandFor(score);

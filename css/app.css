@@ -1397,6 +1397,17 @@ body.week-lock { overflow: hidden; }
 }
 .week-goal { color: #ffe7b0; }
 .week-cap { color: #ffd2cc; }
+.week-holiday {
+  display: block;
+  margin-top: 3px;
+  color: #ffd2cc;
+  font-size: 0.74rem;
+  font-weight: 720;
+}
+.week-day.holiday .week-off {
+  background: rgba(255, 180, 160, 0.18);
+  color: #ffd2cc;
+}
 .week-other, .week-export {
   margin-top: 6px;
   border: 0;

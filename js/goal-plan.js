@@ -5,6 +5,7 @@ import {
   departureBatteryPct,
   endOfDashDay,
   outUntilLabel,
+  planCutoffLabel,
   phoneAfterBreakCharge,
   phoneAfterDash,
   phoneRuntimeHours,
@@ -14,11 +15,17 @@ import {
   normalizeDashOptions,
   phoneChargeMinutes,
   remainingChargeMinutes,
+  scooterLegHours,
   turnaroundFor,
   usableMilesFor,
+  dashStartAt,
+  MIN_SPLIT_LEG_HOURS,
+  closedHolidayError,
+  holidayClampedEnd,
 } from "./recommend.js";
+import { holidayInfo } from "./holidays.js";
 import { bandFor, scoreAt, verdictFor } from "./score.js";
-import { formatTime } from "./time.js";
+import { formatTime, zonedParts } from "./time.js";
 
 export const GOAL_STEP_HOURS = 0.25;
 export const GOAL_RATE_FLOOR = 12;
@@ -90,7 +97,7 @@ export function buildQuarterSlots(start, end, ctx) {
     const hours = (endSlot - t) / 3600000;
     if (hours < 0.1) break;
     const at = new Date(t);
-    const scored = scoreAt(at, { ...(ctx || {}), now: ctx?.now || at });
+    const scored = scoreAt(at, { ...(ctx || {}), now: ctx?.now || at, planning: true });
     const rates = goalRates(scored.score);
     const level = scored.safety?.level || "unknown";
     slots.push({
@@ -271,11 +278,12 @@ function bestSplit(slots, goal, pace, opts, now) {
     const startMs = readySlots[i].startMs;
     const waitHours = origin != null ? Math.max(0, (startMs - origin) / 3600000) : 0;
     const depPct = departureBatteryPct(opts.batteryPct, waitHours, opts.scooter.fullChargeHours);
-    const firstMax = takeFrom(readySlots, i, opts.phoneDashHours, pace, depPct, opts.scooter);
+    const firstMax = takeFrom(readySlots, i, scooterLegHours(opts.scooter, opts.phoneDashHours), pace, depPct, opts.scooter);
     if (!firstMax) continue;
-    for (let h1 = GOAL_STEP_HOURS; h1 <= firstMax.hours + 1e-9; h1 = Math.round((h1 + GOAL_STEP_HOURS) * 100) / 100) {
+    for (let h1 = MIN_SPLIT_LEG_HOURS; h1 <= firstMax.hours + 1e-9; h1 = Math.round((h1 + GOAL_STEP_HOURS) * 100) / 100) {
       const leg1 = growToGoal(readySlots, i, 1e9, pace, depPct, opts.scooter, h1);
       if (!leg1 || leg1.hours < h1 - 0.02) continue;
+      if (leg1.hours < MIN_SPLIT_LEG_HOURS - 0.02) continue;
       if (leg1.earned >= goal - 0.05) {
         best = betterWindow(best, { ...leg1, split: false, departurePct: depPct });
         continue;
@@ -285,7 +293,7 @@ function bestSplit(slots, goal, pace, opts, now) {
       const later = slotsAfter(slots, leg1.endMs + turnaround.minutes * 60_000);
       if (!later.length) continue;
       const need = Math.max(0, goal - leg1.earned);
-      const phoneLeg2 = phoneRuntimeHours(phoneAfterBreakCharge(phoneAfterDash(opts.phonePct, leg1.hours), opts.breakPhoneMin));
+      const phoneLeg2 = scooterLegHours(leg2Scooter, phoneRuntimeHours(phoneAfterBreakCharge(phoneAfterDash(opts.phonePct, leg1.hours), opts.breakPhoneMin)));
       let leg2 = null;
       for (let j = 0; j < later.length; j++) {
         if (later[j].safetyLevel === "stop" || later[j].safetyLevel === "poor" || later[j].rideable === false) continue;
@@ -293,6 +301,7 @@ function bestSplit(slots, goal, pace, opts, now) {
         const leg2Pct = departureBatteryPct(leg2StartPct, laterWait, leg2Scooter.fullChargeHours);
         const cand2 = growToGoal(later, j, need, pace, leg2Pct, leg2Scooter, phoneLeg2);
         if (!cand2) continue;
+        if (cand2.hours < MIN_SPLIT_LEG_HOURS - 0.02) continue;
         if (!leg2 || (cand2.reached && !leg2.reached) || (cand2.reached === leg2.reached && cand2.earned > leg2.earned + 0.4) || (Math.abs(cand2.earned - leg2.earned) <= 0.4 && cand2.hours < leg2.hours)) {
           leg2 = cand2;
         }
@@ -464,11 +473,15 @@ function slotOpen(slot, exclude) {
 export function recommendGoal({ now, goal, ctx, shifts, options, start = null, end = null, today = true, exclude = null } = {}) {
   const parsed = parseGoalDollars(goal);
   const optsPreview = normalizeDashOptions(options);
-  const dayEnd = end || endOfDashDay(now, undefined, optsPreview.outUntil);
-  const origin = start || now;
-  const cutoff = outUntilLabel(optsPreview.outUntil);
-  const base = { remainingHours: Math.max(0, (dayEnd.getTime() - origin.getTime()) / 3600000), end: dayEnd.toISOString(), stretches: [], lines: [], notes: [], plannedHours: 0, goal: true };
+  const isoDate = zonedParts(start || now).isoDate;
+  const dayEnd = holidayClampedEnd(isoDate, end || endOfDashDay(now, undefined, optsPreview.outUntil));
+  const origin = start || dashStartAt(now);
+  const cutoff = planCutoffLabel(isoDate, optsPreview.outUntil, dayEnd);
+  const holiday = holidayInfo(isoDate);
+  const base = { remainingHours: Math.max(0, (dayEnd.getTime() - origin.getTime()) / 3600000), end: dayEnd.toISOString(), stretches: [], lines: [], notes: [], plannedHours: 0, goal: true, holidayNote: holiday?.note || "" };
   if (parsed.error) return { ok: false, ...base, error: parsed.error };
+  const closed = closedHolidayError(isoDate);
+  if (closed) return { ok: false, ...base, error: closed };
   if (base.remainingHours < 0.25) {
     return { ok: false, ...base, error: `There isn't time left before ${cutoff} for a dollar goal.` };
   }
@@ -477,7 +490,7 @@ export function recommendGoal({ now, goal, ctx, shifts, options, start = null, e
   const slots = buildQuarterSlots(origin, dayEnd, { ...(ctx || {}), now }).filter((slot) => slotOpen(slot, exclude));
   if (!slots.length) return { ok: false, ...base, error: `No rideable quarter-hours left before ${cutoff}.` };
 
-  const maxOne = opts.phoneDashHours;
+  const maxOne = scooterLegHours(opts.scooter, opts.phoneDashHours);
   let win = bestOneTrip(slots, parsed.dollars, pace, opts, start ? null : now, maxOne);
   if ((!win || !win.reached) && opts.mode !== "one") {
     const split = bestSplit(slots, parsed.dollars, pace, opts, start ? null : now);

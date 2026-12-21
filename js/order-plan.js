@@ -8,15 +8,22 @@ import {
   leftoverBatteryPct,
   normalizeDashOptions,
   outUntilLabel,
+  planCutoffLabel,
   phoneAfterBreakCharge,
   phoneAfterDash,
   phoneChargeMinutes,
   phoneRuntimeHours,
+  scooterLegHours,
   turnaroundFor,
   usableMilesFor,
+  dashStartAt,
+  MIN_SPLIT_LEG_HOURS,
+  closedHolidayError,
+  holidayClampedEnd,
 } from "./recommend.js";
+import { holidayInfo } from "./holidays.js";
+import { formatTime, zonedParts } from "./time.js";
 import { bandFor, estOrdersPerHour, verdictFor } from "./score.js";
-import { formatTime } from "./time.js";
 
 const STEP = 0.25;
 
@@ -124,7 +131,7 @@ function bestOne(slots, need, opts, now) {
   for (let i = 0; i < ready.length; i++) {
     const waitHours = origin != null ? Math.max(0, (ready[i].startMs - origin) / 3600000) : 0;
     const dep = departureBatteryPct(opts.batteryPct, waitHours, opts.scooter.fullChargeHours);
-    const win = growOrders(ready, i, need, dep, opts.scooter, opts.phoneDashHours);
+    const win = growOrders(ready, i, need, dep, opts.scooter, scooterLegHours(opts.scooter, opts.phoneDashHours));
     if (!win) continue;
     win.departurePct = dep;
     best = better(best, win);
@@ -142,11 +149,12 @@ function bestSplit(slots, need, opts, now) {
   for (let i = 0; i < ready.length; i++) {
     const waitHours = origin != null ? Math.max(0, (ready[i].startMs - origin) / 3600000) : 0;
     const dep = departureBatteryPct(opts.batteryPct, waitHours, opts.scooter.fullChargeHours);
-    const firstMax = growOrders(ready, i, 99, dep, opts.scooter, opts.phoneDashHours);
+    const firstMax = growOrders(ready, i, 99, dep, opts.scooter, scooterLegHours(opts.scooter, opts.phoneDashHours));
     if (!firstMax) continue;
-    for (let h1 = STEP; h1 <= firstMax.hours + 1e-9; h1 = Math.round((h1 + STEP) * 100) / 100) {
+    for (let h1 = MIN_SPLIT_LEG_HOURS; h1 <= firstMax.hours + 1e-9; h1 = Math.round((h1 + STEP) * 100) / 100) {
       const leg1 = growOrders(ready, i, 99, dep, opts.scooter, h1);
       if (!leg1 || leg1.hours < h1 - 0.05) continue;
+      if (leg1.hours < MIN_SPLIT_LEG_HOURS - 0.02) continue;
       if (leg1.orders >= need - 0.05) {
         best = better(best, { ...leg1, split: false, departurePct: dep });
         continue;
@@ -155,7 +163,7 @@ function bestSplit(slots, need, opts, now) {
       const turnaround = turnaroundFor({ ...opts, batteryPct: dep }, leftover);
       const later = slotsAfter(slots, leg1.endMs + turnaround.minutes * 60000);
       if (!later.length) continue;
-      const phoneLeg2 = phoneRuntimeHours(phoneAfterBreakCharge(phoneAfterDash(opts.phonePct, leg1.hours), opts.breakPhoneMin));
+      const phoneLeg2 = scooterLegHours(leg2Scooter, phoneRuntimeHours(phoneAfterBreakCharge(phoneAfterDash(opts.phonePct, leg1.hours), opts.breakPhoneMin)));
       const still = Math.max(0, need - leg1.orders);
       let leg2 = null;
       for (let j = 0; j < later.length; j++) {
@@ -164,6 +172,7 @@ function bestSplit(slots, need, opts, now) {
         const pct = departureBatteryPct(leg2Start, laterWait, leg2Scooter.fullChargeHours);
         const cand = growOrders(later, j, still, pct, leg2Scooter, phoneLeg2);
         if (!cand) continue;
+        if (cand.hours < MIN_SPLIT_LEG_HOURS - 0.02) continue;
         if (!leg2 || (cand.reached && !leg2.reached) || (cand.reached === leg2.reached && cand.orders > leg2.orders + 0.05) || (Math.abs(cand.orders - leg2.orders) <= 0.05 && cand.hours < leg2.hours)) {
           leg2 = cand;
         }
@@ -301,9 +310,11 @@ function slotOpen(slot, exclude) {
 export function recommendOrders({ now, orders, ctx, options, start = null, end = null, today = true, exclude = null } = {}) {
   const parsed = parseOrderGoal(orders);
   const opts = normalizeDashOptions(options);
-  const dayEnd = end || endOfDashDay(now, undefined, opts.outUntil);
-  const origin = start || now;
-  const cutoff = outUntilLabel(opts.outUntil);
+  const isoDate = zonedParts(start || now).isoDate;
+  const dayEnd = holidayClampedEnd(isoDate, end || endOfDashDay(now, undefined, opts.outUntil));
+  const origin = start || dashStartAt(now);
+  const cutoff = planCutoffLabel(isoDate, opts.outUntil, dayEnd);
+  const holiday = holidayInfo(isoDate);
   const base = {
     remainingHours: Math.max(0, (dayEnd.getTime() - origin.getTime()) / 3600000),
     end: dayEnd.toISOString(),
@@ -312,8 +323,11 @@ export function recommendOrders({ now, orders, ctx, options, start = null, end =
     notes: [],
     plannedHours: 0,
     ordersMode: true,
+    holidayNote: holiday?.note || "",
   };
   if (parsed.error) return { ok: false, ...base, error: parsed.error };
+  const closed = closedHolidayError(isoDate);
+  if (closed) return { ok: false, ...base, error: closed };
   if (base.remainingHours < 0.25) {
     return { ok: false, ...base, error: `There isn't time left before ${cutoff} for an orders goal.` };
   }

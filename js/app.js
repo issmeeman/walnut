@@ -589,6 +589,7 @@ function chargeSpan(line) {
 }
 
 function dashPlanHtml(plan) {
+  const holiday = plan.holidayNote ? `<p class="week-holiday">${esc(plan.holidayNote)}</p>` : "";
   const summary = plan.summary ? `<p class="dash-summary">${esc(plan.summary)}</p>` : "";
   const goalBits = plan.goal
     ? `<p class="dash-goalchip">${esc(plan.goalChip || "")}</p>${plan.payLabel ? `<p class="dash-pay">${esc(plan.payLabel)}</p>` : ""}${plan.cap ? `<p class="dash-goalcap">${esc(plan.cap)}</p>` : ""}`
@@ -649,7 +650,7 @@ function dashPlanHtml(plan) {
   const list = items ? `<ol class="dash-plan">${items}</ol>` : "";
   const rows = (plan.assumptions || []).map((row) => `<div class="dash-assume"><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join("");
   const assumptions = rows && state.dashNotesOpen ? `<div class="dash-notes">${rows}</div>` : "";
-  return `${summary}${goalBits}${list}${assumptions}`;
+  return `${holiday}${summary}${goalBits}${list}${assumptions}`;
 }
 
 function persistWeek(patch = {}) {
@@ -774,8 +775,10 @@ function buildWeekSchedule() {
 function weekDayCards(result) {
   return (result.days || []).map((day) => {
     if (day.off) {
-      return `<li class="week-day off">
-        <div class="week-day-top"><b>${esc(day.label)}</b><span class="week-off">Day off</span></div>
+      const holiday = day.holidayNote || (day.holiday ? day.when : "");
+      return `<li class="week-day off${day.holiday ? " holiday" : ""}">
+        <div class="week-day-top"><b>${esc(day.label)}</b><span class="week-off">${esc(holiday || "Day off")}</span></div>
+        ${holiday ? `<b class="week-when">${esc(holiday)}</b>` : ""}
       </li>`;
     }
     const tag = day.tag ? `<span class="week-tag">${esc(day.tag)}</span>` : "";
@@ -794,6 +797,7 @@ function weekDayCards(result) {
         <span class="week-pills">${tag}${kit}${alt}${score}</span>
       </div>
       ${lines || `<b class="week-when">${esc(day.when || day.error || "")}</b>`}
+      ${day.holidayNote ? `<span class="week-holiday">${esc(day.holidayNote)}</span>` : ""}
       ${day.goalChip ? `<span class="week-goal">${esc(day.goalChip)}</span>` : ""}
       ${day.payLabel ? `<span class="week-pay">${esc(day.payLabel)}</span>` : ""}
       ${day.cap ? `<span class="week-cap">${esc(day.cap)}</span>` : ""}

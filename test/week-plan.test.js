@@ -105,6 +105,11 @@ test("same-each-day builds 1 to 7 scored days from the live model", () => {
     assert.equal(plan.days.length, days);
     assert.equal(plan.dates.length, days);
     for (const day of plan.days) {
+      if (day.holiday) {
+        assert.equal(day.off, true);
+        assert.match(day.when, /closed — skip/);
+        continue;
+      }
       assert.equal(day.off, false);
       assert.ok(day.windows.length >= 1, `${day.label} missing a window`);
       assert.ok(day.score >= 0 && day.score <= 100);
@@ -164,16 +169,18 @@ test("start tomorrow skips today and still covers the asked days", () => {
   assert.equal(plan.days[0].label, "Mon Dec 21");
 });
 
-test("today only uses remaining hours from now, later days start at 6 AM", () => {
+test("today only uses remaining hours from now, later days start at 8 AM", () => {
   const now = at(2026, 12, 20, 16, 20);
   const today = dayBounds(now, "2026-12-20");
   const later = dayBounds(now, "2026-12-21");
   assert.equal(today.today, true);
   assert.equal(today.start.getTime(), now.getTime());
   assert.equal(later.today, false);
-  assert.equal(later.start.getTime(), at(2026, 12, 21, 6, 0).getTime());
+  assert.equal(later.start.getTime(), at(2026, 12, 21, 8, 0).getTime());
   const early = dayBounds(at(2026, 12, 20, 4, 10), "2026-12-20");
-  assert.equal(early.start.getTime(), at(2026, 12, 20, 6, 0).getTime());
+  assert.equal(early.start.getTime(), at(2026, 12, 20, 8, 0).getTime());
+  const beforeEight = dayBounds(at(2026, 12, 20, 7, 15), "2026-12-20");
+  assert.equal(beforeEight.start.getTime(), at(2026, 12, 20, 8, 0).getTime());
 });
 
 test("best window picks the highest-scoring stretch for that day's hours", () => {

@@ -22,7 +22,8 @@ export const SCOOTERS = [
     claimedMiles: 34,
     safeMildMi: 18,
     fullChargeHours: 10,
-    chargeNote: "NAVEE lists about 10 hours for a full GT3 Max charge.",
+    steadyHours: 2,
+    chargeNote: "NAVEE lists about 10 hours for a full GT3 Max charge. Steady orders last about 2 hours.",
   },
   {
     id: "v40",

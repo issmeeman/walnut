@@ -2,19 +2,22 @@ import { payFromScore } from "./earn.js";
 import { parseGoalDollars, recommendGoal } from "./goal-plan.js";
 import { parseOrderGoal, recommendOrders } from "./order-plan.js";
 import {
+  DASH_START_HOUR,
   buildSlots,
   compactHours,
   endOfDashDay,
+  holidayClampedEnd,
   milesPaceFromShifts,
   normalizeDashOptions,
   planFromSlots,
 } from "./recommend.js";
 import { bandFor, verdictFor } from "./score.js";
+import { holidayInfo, isClosedHoliday } from "./holidays.js";
 import { addDays, formatTime, zonedParts, zonedTimeToUtc } from "./time.js";
 import { TZ } from "./util.js";
 
 export const WEEK_PLAN_KEY = "walnut.weekPlan";
-export const DASH_START_HOUR = 6;
+export { DASH_START_HOUR };
 export const DEFAULT_WEEK_DAYS = 5;
 export const DEFAULT_WEEK_HOURS = 3;
 export const LOOSE_NOTE = "Days 3+ use looser weather & demand estimates—best for blocking your calendar.";
@@ -139,7 +142,7 @@ export function dayBounds(now, isoDate, timeZone = TZ, outUntil = "23:59") {
   const [y, m, d] = String(isoDate).split("-").map(Number);
   const six = zonedTimeToUtc(y, m, d, DASH_START_HOUR, 0, timeZone);
   const noon = zonedTimeToUtc(y, m, d, 12, 0, timeZone);
-  const end = endOfDashDay(noon, timeZone, outUntil);
+  const end = holidayClampedEnd(isoDate, endOfDashDay(noon, timeZone, outUntil), timeZone);
   const today = zonedParts(now, timeZone).isoDate === isoDate;
   const start = today && now.getTime() > six.getTime() ? now : six;
   return { start, end, today, six };
@@ -444,6 +447,20 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       continue;
     }
 
+    const holiday = holidayInfo(isoDate);
+    if (isClosedHoliday(isoDate)) {
+      rows.push({
+        ...emptyDay(isoDate, 0, looseness, holiday.note),
+        off: true,
+        ok: true,
+        holiday: true,
+        holidayNote: holiday.note,
+        when: holiday.note,
+        error: "",
+      });
+      continue;
+    }
+
     if (bounds.start.getTime() >= bounds.end.getTime() - 10 * 60000) {
       rows.push(emptyDay(isoDate, ordersMode ? orderGoal : goalMode ? goal : hours, looseness, bounds.today ? "Too late today" : "Not enough time left today"));
       continue;
@@ -551,6 +568,7 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
     rows.push({
       date: isoDate,
       label: dayLabel(isoDate),
+      holidayNote: holiday?.note || "",
       hours: planned,
       asked: ordersMode ? orderGoal : goalMode ? goal : hours,
       goal: goalMode ? goal : null,

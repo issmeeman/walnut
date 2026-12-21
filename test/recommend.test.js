@@ -399,7 +399,7 @@ test("a full recharge that cannot finish before 11:59 PM falls back to one batte
 test("cold weather shortens each battery and still splits a long dash", () => {
   const start = at(2026, 12, 18, 12, 0);
   const slots = halfHours(start, 20, 80).map((s) => ({ ...s, rangeFactor: 0.5 }));
-  const plan = planFromSlots(slots, 1.5, { measured: true, mph: 10, n: 6, note: "measured" }, start, { mode: "swap" });
+  const plan = planFromSlots(slots, 2, { measured: true, mph: 8, n: 6, note: "measured" }, start, { mode: "swap" });
   assert.equal(safeMilesFor(0.5), 10);
   assert.equal(usableMilesFor(0.5), 9);
   assert.equal(plan.split, true, plan.summary);
