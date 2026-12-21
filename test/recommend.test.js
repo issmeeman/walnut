@@ -375,7 +375,7 @@ test("recharging the same scooter splits the day around a full charge", () => {
   assert.ok(plan.clockHours > 4 + 3, `clock ${plan.clockHours}`);
 });
 
-test("a full recharge that cannot finish before 11:59 PM falls back to one battery", () => {
+test("a late recharge ask keeps the longest split instead of a shorter one-battery fallback", () => {
   const start = at(2026, 12, 18, 17, 0);
   const end = at(2026, 12, 18, 23, 59);
   const slots = [];
@@ -387,13 +387,10 @@ test("a full recharge that cannot finish before 11:59 PM falls back to one batte
     scooterId: "gt06",
     phoneCharge: true,
   });
-  assert.equal(plan.split, false);
-  assert.equal(plan.fallback, "one-battery");
-  assert.match(`${plan.summary} ${plan.lines.map((line) => line.text).join(" ")}`, /won't fit before 11:59 PM/);
-  assert.match(`${plan.summary} ${plan.lines.map((line) => `${line.text} ${line.reason || ""}`).join(" ")}`, /1 battery/i);
-  assert.ok(plan.plannedHours > 0.9, `planned ${plan.plannedHours}`);
-  assert.ok(plan.plannedHours < 3.6, `one battery should be shorter than 4 hours, got ${plan.plannedHours}`);
-  assert.ok(Date.parse(plan.stretches[0].end) <= end.getTime() + 1000);
+  assert.equal(plan.split, true, plan.summary);
+  assert.ok(plan.plannedHours >= 3.1, `planned ${plan.plannedHours}`);
+  assert.ok(Date.parse(plan.stretches[plan.stretches.length - 1].end) <= end.getTime() + 1000);
+  if (plan.plannedHours < 3.95) assert.match(`${plan.cap || ""} ${plan.lines.map((line) => line.text).join(" ")}`, /best fit|Midnight|Recharge|Battery/i);
 });
 
 test("cold weather shortens each battery and still splits a long dash", () => {

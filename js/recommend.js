@@ -693,6 +693,32 @@ function chooseSplit(slots, hoursWanted, pace, opts, now = null) {
   return best;
 }
 
+function longestFittingSplit(slots, hoursWanted, pace, opts, now = null) {
+  const exact = chooseSplit(slots, hoursWanted, pace, opts, now);
+  if (exact) return exact;
+  for (let hours = Math.round((hoursWanted - HOUR_STEP) * 100) / 100; hours >= MIN_SPLIT_LEG_HOURS * 2 - 1e-9; hours = Math.round((hours - HOUR_STEP) * 100) / 100) {
+    const split = chooseSplit(slots, hours, pace, opts, now);
+    if (split && split.hours >= hours - 0.05) return split;
+  }
+  return null;
+}
+
+function hoursShortfallNote(asked, plan, opts, slots) {
+  const planned = Number(plan?.plannedHours) || 0;
+  if (!(asked > 0) || planned >= asked - 0.05) return "";
+  const endMs = slots?.length ? slots[slots.length - 1].endMs : null;
+  const stretches = plan?.stretches || [];
+  const planEnd = stretches.length ? Date.parse(stretches[stretches.length - 1].end) : null;
+  const fit = `${Math.round(planned * 10) / 10} hr`;
+  if (endMs != null && planEnd != null && planEnd >= endMs - 15 * 60000) {
+    const iso = slots[0]?.start ? zonedParts(slots[0].start).isoDate : "";
+    const cutoff = planCutoffLabel(iso, opts.outUntil, endMs ? new Date(endMs) : null);
+    return `Not enough hours left before ${cutoff} — best fit ${fit}`;
+  }
+  if (opts.mode === "recharge") return `Recharge limit — best fit ${fit}`;
+  return `Battery limit — best fit ${fit}`;
+}
+
 function longestOneBattery(slots, pace, opts, now = null) {
   let best = null;
   const maxHours = Math.min(scooterLegHours(opts.scooter, opts.phoneDashHours), 8);
@@ -1223,19 +1249,24 @@ export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}
     return { asked: hoursWanted, pace: usedPace, ...plan };
   }
 
-  const split = chooseSplit(planSlots, hoursWanted, usedPace, opts, now);
-  if (split) {
+  const split = longestFittingSplit(planSlots, hoursWanted, usedPace, opts, now);
+  const one = longestOneBattery(planSlots, usedPace, opts, now);
+  if (split && (!one || split.hours > one.hours + 0.05 || split.hours >= hoursWanted - 0.05)) {
     const plan = describeSplit(split, normalized, hoursWanted, usedPace, now, opts);
     if (now instanceof Date && split.leg1.startMs - now.getTime() > 60000 && (opts.batteryPct < 100 || opts.phonePct < 100)) {
       const depPct = split.leg1.departurePct ?? opts.batteryPct;
       plan.lines.unshift(chargeFirstLine(now, split.leg1.startMs, opts.batteryPct, depPct, opts.phonePct));
     }
+    const short = hoursShortfallNote(hoursWanted, plan, opts, planSlots);
+    if (short) {
+      plan.cap = short;
+      plan.lines.push({ kind: "need", tag: "SHORT", text: short, detail: short, reason: short });
+    }
     return { asked: hoursWanted, pace: usedPace, ...plan };
   }
 
-  const one = longestOneBattery(planSlots, usedPace, opts, now);
   if (opts.mode === "recharge") {
-    const why = `Recharge won't fit before 11:59 PM.`;
+    const why = hoursShortfallNote(hoursWanted, { plannedHours: one?.hours || 0, stretches: one ? [{ end: new Date(one.endMs).toISOString() }] : [] }, opts, planSlots) || `Recharge won't fit before ${outUntilLabel(opts.outUntil)}.`;
     if (one) {
       const alt = describeSingle(one, planSlots, one.hours, usedPace, now, opts, {
         alt: true,
@@ -1245,6 +1276,7 @@ export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}
       alt.notes.unshift(opts.scooter.chargeNote);
       alt.notes.unshift(`A full ${opts.scooter.shortName} charge is about ${formatChargeHours(opts.scooter.fullChargeHours)}, plus the home turnaround.`);
       alt.asked = hoursWanted;
+      alt.cap = why;
       alt.fallback = "one-battery";
       return { asked: hoursWanted, pace: usedPace, ...alt };
     }
@@ -1252,13 +1284,14 @@ export function planFromSlots(slots, hoursWanted, pace, now = null, options = {}
   }
 
   if (one) {
-    const why = `Two legs won't fit before 11:59 PM.`;
+    const why = hoursShortfallNote(hoursWanted, { plannedHours: one.hours, stretches: [{ end: new Date(one.endMs).toISOString() }] }, opts, planSlots) || `Two legs won't fit before ${outUntilLabel(opts.outUntil)}.`;
     const alt = describeSingle(one, planSlots, one.hours, usedPace, now, opts, {
       alt: true,
       summary: planSummary({ split: false, fallback: true, activeHours: one.hours, clockHours: one.hours }),
     });
     alt.lines.unshift({ kind: "empty", text: why });
     alt.asked = hoursWanted;
+    alt.cap = why;
     alt.fallback = "one-battery";
     return { asked: hoursWanted, pace: usedPace, ...alt };
   }
