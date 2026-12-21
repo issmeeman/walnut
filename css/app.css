@@ -1397,6 +1397,18 @@ body.week-lock { overflow: hidden; }
 }
 .week-goal { color: #ffe7b0; }
 .week-cap { color: #ffd2cc; }
+.week-other, .week-export {
+  margin-top: 6px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border-radius: 999px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+  font-weight: 740;
+}
+.week-export { width: 100%; margin-top: 8px; }
 .week-unit { margin-top: 8px; grid-template-columns: 1fr 1fr 1.2fr; }
 
 .tabs {

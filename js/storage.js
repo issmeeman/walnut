@@ -94,7 +94,7 @@ export function loadLog() {
           scooterId: parsed.settings?.scooterId || "gt06",
           spareScooterId: parsed.settings?.spareScooterId,
         }),
-        outUntil: ["21:00", "22:00", "23:00", "23:59", "01:00", "02:00", "03:00"].includes(parsed.settings?.outUntil)
+        outUntil: ["16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "23:59", "01:00", "02:00", "03:00"].includes(parsed.settings?.outUntil)
           ? parsed.settings.outUntil
           : "23:59",
         alerts: { ...base.settings.alerts, ...(parsed.settings?.alerts || {}) },

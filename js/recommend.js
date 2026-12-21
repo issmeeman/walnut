@@ -28,6 +28,11 @@ const MIN_MEASURED = 5;
 const HOUR_STEP = 0.25;
 
 export const OUT_UNTIL_CHOICES = [
+  { id: "16:00", label: "4 PM" },
+  { id: "17:00", label: "5 PM" },
+  { id: "18:00", label: "6 PM" },
+  { id: "19:00", label: "7 PM" },
+  { id: "20:00", label: "8 PM" },
   { id: "21:00", label: "9 PM" },
   { id: "22:00", label: "10 PM" },
   { id: "23:00", label: "11 PM" },

@@ -302,6 +302,93 @@ export function weekDayLines(plan, options = {}) {
   };
 }
 
+function planSpan(plan) {
+  const stretches = plan?.stretches || [];
+  if (!stretches.length) return null;
+  return {
+    startMs: Date.parse(stretches[0].start),
+    endMs: Date.parse(stretches[stretches.length - 1].end),
+  };
+}
+
+function spansOverlap(a, b) {
+  return a && b && a.startMs < b.endMs && a.endMs > b.startMs;
+}
+
+function slotsOutside(slots, exclude) {
+  if (!exclude?.length) return slots;
+  return slots.filter((slot) => !exclude.some((block) => slot.startMs < block.endMs && slot.endMs > block.startMs));
+}
+
+function planOneDay({ origin, bounds, ordersMode, goalMode, orderGoal, goal, hours, pace, ctx, shifts, dayOptions, exclude = null }) {
+  if (ordersMode) {
+    return recommendOrders({
+      now: origin,
+      orders: orderGoal,
+      ctx: { ...(ctx || {}), now: origin },
+      options: dayOptions,
+      start: bounds.start,
+      end: bounds.end,
+      today: bounds.today,
+      exclude,
+    });
+  }
+  if (goalMode) {
+    return recommendGoal({
+      now: origin,
+      goal,
+      ctx: { ...(ctx || {}), now: origin },
+      shifts,
+      options: dayOptions,
+      start: bounds.start,
+      end: bounds.end,
+      today: bounds.today,
+      exclude,
+    });
+  }
+  const slots = slotsOutside(buildSlots(bounds.start, bounds.end, { ...(ctx || {}), now: origin }), exclude);
+  const planNow = bounds.today ? origin : null;
+  return planDayHours(slots, hours, pace, planNow, dayOptions);
+}
+
+function planUsable(plan, { ordersMode, goalMode, hours }) {
+  if (ordersMode || goalMode) return Boolean(plan?.ok && (plan.stretches || []).length);
+  return coversAsk(plan, hours) || Boolean((plan?.stretches || []).length);
+}
+
+export function collectChoices(best, args, limit = 4) {
+  const choices = [];
+  const spans = [];
+  let plan = best;
+  while (planUsable(plan, args) && choices.length < limit) {
+    const span = planSpan(plan);
+    if (!span || spans.some((prev) => spansOverlap(prev, span))) break;
+    choices.push(plan);
+    spans.push(span);
+    plan = planOneDay({ ...args, exclude: spans });
+  }
+  return choices;
+}
+
+export function weekPlanIcs(result) {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Walnut//Week plan//EN", "CALSCALE:GREGORIAN"];
+  for (const day of result?.days || []) {
+    if (day.off || !(day.windows || []).length) continue;
+    day.windows.forEach((win, i) => {
+      const stamp = (iso) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+      lines.push("BEGIN:VEVENT");
+      lines.push(`UID:walnut-${day.date}-${i}-${stamp(win.start)}@walnut`);
+      lines.push(`DTSTART:${stamp(win.start)}`);
+      lines.push(`DTEND:${stamp(win.end)}`);
+      lines.push(`SUMMARY:Walnut dash · ${day.label}`);
+      lines.push(`DESCRIPTION:${(day.lines || []).join(" | ") || day.when || ""}`);
+      lines.push("END:VEVENT");
+    });
+  }
+  lines.push("END:VCALENDAR");
+  return `${lines.join("\r\n")}\r\n`;
+}
+
 function emptyDay(isoDate, hours, looseness, why) {
   return {
     date: isoDate,
@@ -368,33 +455,21 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       dayOptions.spareBatteryPct = 100;
       dayOptions.phonePct = 100;
     }
-    let plan;
-    if (ordersMode) {
-      plan = recommendOrders({
-        now: origin,
-        orders: orderGoal,
-        ctx: { ...(ctx || {}), now: origin },
-        options: dayOptions,
-        start: bounds.start,
-        end: bounds.end,
-        today: bounds.today,
-      });
-    } else if (goalMode) {
-      plan = recommendGoal({
-        now: origin,
-        goal,
-        ctx: { ...(ctx || {}), now: origin },
-        shifts,
-        options: dayOptions,
-        start: bounds.start,
-        end: bounds.end,
-        today: bounds.today,
-      });
-    } else {
-      const slots = buildSlots(bounds.start, bounds.end, { ...(ctx || {}), now: origin });
-      const planNow = bounds.today ? origin : null;
-      plan = planDayHours(slots, hours, pace, planNow, dayOptions);
-    }
+    const planArgs = {
+      origin,
+      bounds,
+      ordersMode,
+      goalMode,
+      orderGoal,
+      goal,
+      hours,
+      pace,
+      ctx,
+      shifts,
+      dayOptions,
+    };
+    let plan = planOneDay(planArgs);
+    const choices = collectChoices(plan, planArgs);
     if (goalMode || ordersMode) {
       if (!plan.ok || !(plan.stretches || []).length) {
         rows.push(emptyDay(isoDate, ordersMode ? orderGoal : goal, looseness, plan.error || plan.summary || "No rideable window that day."));
@@ -431,6 +506,48 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
     totalHours += planned;
     payLow += money.low;
     payHigh += money.high;
+    const viewFor = (choicePlan) => {
+      const choiceScore = Math.round(goalMode || ordersMode ? choicePlan.score : weightedScore(choicePlan));
+      const choiceBand = bandFor(choiceScore);
+      const choiceMoney = goalMode || ordersMode
+        ? (() => {
+          const extra = looseness.extraPerHour * (choicePlan.plannedHours || 0);
+          const low = Math.max(0, Math.round((choicePlan.earnedLow || 0) - extra));
+          const high = Math.max(low, Math.round((choicePlan.earnedHigh || 0) + extra));
+          return { low, high, label: `~$${low}–$${high}` };
+        })()
+        : moneyFromPlan(choicePlan, looseness.extraPerHour);
+      const choiceWindows = goalMode || ordersMode
+        ? (choicePlan.stretches || []).map((stretch) => ({
+          start: stretch.start,
+          end: stretch.end,
+          hours: stretch.hours,
+          score: stretch.score,
+          scooterShort: stretch.scooterShort || "",
+          when: `${formatGoalWhen(stretch.start, stretch.end)} · ~${Math.round(stretch.hours * 10) / 10} hr`,
+        }))
+        : windowsFromPlan(choicePlan);
+      const choiceRide = weekDayLines(choicePlan, dayOptions);
+      return {
+        hours: choicePlan.plannedHours || hours,
+        goalChip: goalMode || ordersMode ? choicePlan.goalChip : "",
+        cap: goalMode || ordersMode ? choicePlan.cap : "",
+        ok: goalMode || ordersMode ? Boolean(choicePlan.reached) : coversAsk(choicePlan, hours),
+        windows: choiceWindows,
+        when: choiceWindows.map((win) => win.when).join(" + ") || choicePlan.summary || "",
+        score: choiceScore,
+        band: choiceBand,
+        verdict: verdictFor(choiceBand),
+        pay: choiceMoney,
+        payLabel: choiceMoney.label,
+        split: Boolean(choicePlan.split),
+        kit: choiceRide.kit,
+        lines: choiceRide.lines,
+        turnaround: choicePlan.turnaround || null,
+        plan: choicePlan,
+      };
+    };
+    const choiceViews = choices.map(viewFor);
     rows.push({
       date: isoDate,
       label: dayLabel(isoDate),
@@ -456,6 +573,8 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       looseness,
       tag: looseness.show ? looseness.label : "",
       plan,
+      choices: choiceViews,
+      pick: 0,
     });
   }
 
@@ -474,6 +593,13 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
     note: anyLoose ? LOOSE_NOTE : "",
     pace,
   };
+}
+
+export function applyWeekChoice(day, pick) {
+  const choices = day?.choices || [];
+  if (!choices.length) return day;
+  const index = ((Number(pick) || 0) % choices.length + choices.length) % choices.length;
+  return { ...day, ...choices[index], choices, pick: index };
 }
 
 export function remainingTodayHours(now) {

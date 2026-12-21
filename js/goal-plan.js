@@ -456,7 +456,12 @@ function describeGoal(win, slots, goal, opts, now, pace, meta = {}) {
   };
 }
 
-export function recommendGoal({ now, goal, ctx, shifts, options, start = null, end = null, today = true } = {}) {
+function slotOpen(slot, exclude) {
+  if (!exclude?.length) return true;
+  return !exclude.some((block) => slot.startMs < block.endMs && slot.endMs > block.startMs);
+}
+
+export function recommendGoal({ now, goal, ctx, shifts, options, start = null, end = null, today = true, exclude = null } = {}) {
   const parsed = parseGoalDollars(goal);
   const optsPreview = normalizeDashOptions(options);
   const dayEnd = end || endOfDashDay(now, undefined, optsPreview.outUntil);
@@ -469,7 +474,7 @@ export function recommendGoal({ now, goal, ctx, shifts, options, start = null, e
   }
   const opts = normalizeDashOptions(options);
   const pace = milesPaceFromShifts(shifts);
-  const slots = buildQuarterSlots(origin, dayEnd, { ...(ctx || {}), now });
+  const slots = buildQuarterSlots(origin, dayEnd, { ...(ctx || {}), now }).filter((slot) => slotOpen(slot, exclude));
   if (!slots.length) return { ok: false, ...base, error: `No rideable quarter-hours left before ${cutoff}.` };
 
   const maxOne = opts.phoneDashHours;

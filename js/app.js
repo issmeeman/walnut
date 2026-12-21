@@ -8,7 +8,7 @@ import { buildOutlook, scoreWindow, sourceNote, windowHonesty } from "./outlook.
 import { OUT_UNTIL_CHOICES, chargeReadout, clampBatteryPct, clampBreakMin, outUntilLabel, phoneReadout, recommendDash } from "./recommend.js";
 import { loadDashGoalPrefs, parseGoalDollars, recommendGoal, saveDashGoalPrefs } from "./goal-plan.js";
 import { parseOrderGoal, recommendOrders } from "./order-plan.js";
-import { dayLabel, goalForDate, hoursForDate, loadWeekPlan, ordersForDate, parseWeekHours, planWeek, saveWeekPlan, scheduledDates } from "./week-plan.js";
+import { applyWeekChoice, dayLabel, goalForDate, hoursForDate, loadWeekPlan, ordersForDate, parseWeekHours, planWeek, saveWeekPlan, scheduledDates, weekPlanIcs } from "./week-plan.js";
 import { SCOOTERS, applyScooterChoice, mildRangeFor, saveRangeOverride, scooterById, scooterSpecLine, spareScooterIdFor } from "./scooters.js";
 import { scooterLogo } from "./scooter-logos.js";
 import { PULSE_CHOICES, pulseChoice } from "./pulse.js";
@@ -780,17 +780,24 @@ function weekDayCards(result) {
     }
     const tag = day.tag ? `<span class="week-tag">${esc(day.tag)}</span>` : "";
     const kit = day.kit ? `<span class="week-tag">${esc(day.kit)}</span>` : "";
+    const pick = day.pick || 0;
+    const choiceCount = day.choices?.length || 1;
+    const alt = pick > 0 ? `<span class="week-tag">${pick + 1} of ${choiceCount}</span>` : "";
     const score = day.score == null ? "" : `<span class="dash-score ${esc(day.band || "okay")}">${esc(String(day.score))} · ${esc(day.verdict || "")}</span>`;
     const lines = (day.lines || []).map((line, i) => `<b class="week-when${i ? " week-leg" : ""}">${esc(line)}</b>`).join("");
+    const other = choiceCount > 1
+      ? `<button type="button" class="week-other" data-action="week-other" data-date="${esc(day.date)}">Other hours</button>`
+      : "";
     return `<li class="week-day" data-band="${esc(day.band || "okay")}">
       <div class="week-day-top">
         <b>${esc(day.label)}</b>
-        <span class="week-pills">${tag}${kit}${score}</span>
+        <span class="week-pills">${tag}${kit}${alt}${score}</span>
       </div>
       ${lines || `<b class="week-when">${esc(day.when || day.error || "")}</b>`}
       ${day.goalChip ? `<span class="week-goal">${esc(day.goalChip)}</span>` : ""}
       ${day.payLabel ? `<span class="week-pay">${esc(day.payLabel)}</span>` : ""}
       ${day.cap ? `<span class="week-cap">${esc(day.cap)}</span>` : ""}
+      ${other}
     </li>`;
   }).join("");
 }
@@ -855,6 +862,7 @@ function renderWeekSheet() {
       </div>
       ${customRows}
       <button type="button" class="primary dash-go week-build" data-action="week-build">Build schedule</button>
+      ${result ? `<button type="button" class="week-export" data-action="week-export">Add to calendar</button>` : ""}
       ${state.weekError ? `<p class="err" role="alert">${esc(state.weekError)}</p>` : ""}
       ${resultHtml}
     </div>`;
@@ -2263,6 +2271,25 @@ function bind() {
       persistDashPrefs();
       if (state.dashAsked) recompute();
       else renderNow();
+    } else if (action === "week-other") {
+      const day = state.weekResult?.days?.find((row) => row.date === el.dataset.date);
+      if (day?.choices?.length > 1) {
+        const next = applyWeekChoice(day, (day.pick || 0) + 1);
+        state.weekResult = {
+          ...state.weekResult,
+          days: state.weekResult.days.map((row) => (row.date === day.date ? next : row)),
+        };
+        renderWeekSheet();
+      }
+    } else if (action === "week-export") {
+      if (!state.weekResult) return;
+      const blob = new Blob([weekPlanIcs(state.weekResult)], { type: "text/calendar" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "walnut-week.ics";
+      link.click();
+      URL.revokeObjectURL(url);
     } else if (action === "week-build") {
       const same = document.getElementById("week-same-hours");
       if (same) {

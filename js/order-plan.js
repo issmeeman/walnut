@@ -293,7 +293,12 @@ function describe(win, need, opts, meta) {
   };
 }
 
-export function recommendOrders({ now, orders, ctx, options, start = null, end = null, today = true } = {}) {
+function slotOpen(slot, exclude) {
+  if (!exclude?.length) return true;
+  return !exclude.some((block) => slot.startMs < block.endMs && slot.endMs > block.startMs);
+}
+
+export function recommendOrders({ now, orders, ctx, options, start = null, end = null, today = true, exclude = null } = {}) {
   const parsed = parseOrderGoal(orders);
   const opts = normalizeDashOptions(options);
   const dayEnd = end || endOfDashDay(now, undefined, opts.outUntil);
@@ -312,7 +317,7 @@ export function recommendOrders({ now, orders, ctx, options, start = null, end =
   if (base.remainingHours < 0.25) {
     return { ok: false, ...base, error: `There isn't time left before ${cutoff} for an orders goal.` };
   }
-  const slots = buildQuarterSlots(origin, dayEnd, { ...(ctx || {}), now });
+  const slots = buildQuarterSlots(origin, dayEnd, { ...(ctx || {}), now }).filter((slot) => slotOpen(slot, exclude));
   if (!slots.length) return { ok: false, ...base, error: `No rideable quarter-hours left before ${cutoff}.` };
   let win = bestOne(slots, parsed.orders, opts, start ? null : now);
   if ((!win || !win.reached) && opts.mode !== "one") {
