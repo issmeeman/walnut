@@ -268,6 +268,70 @@ function hourText(hours) {
   return `${n} hr`;
 }
 
+function cardWhen(startMs, endMs) {
+  return spacedWhen(startMs, endMs).replace(" – ", "–");
+}
+
+export function weekDayCard(plan, options = {}) {
+  const opts = normalizeDashOptions(options);
+  const stretches = plan?.stretches || [];
+  const ride = weekDayLines(plan, options);
+  if (!stretches.length) {
+    return { ...ride, split: false, timeOut: "", hoursText: "", scooter: "", span: "", legs: [] };
+  }
+  if (stretches.length < 2 || !plan.split) {
+    const leg = stretches[0];
+    return {
+      ...ride,
+      split: false,
+      timeOut: cardWhen(Date.parse(leg.start), Date.parse(leg.end)),
+      hoursText: hourText(leg.hours),
+      scooter: scooterName(leg, opts.scooter.shortName),
+      span: cardWhen(Date.parse(leg.start), Date.parse(leg.end)),
+      legs: [],
+    };
+  }
+  const recharge = opts.mode === "recharge";
+  const leg1 = stretches[0];
+  const leg2 = stretches[1];
+  const phoneMin = plan.turnaround?.phoneMin ?? opts.breakPhoneMin;
+  const hours = (Number(leg1.hours) || 0) + (Number(leg2.hours) || 0);
+  return {
+    ...ride,
+    split: true,
+    timeOut: cardWhen(Date.parse(leg1.start), Date.parse(leg2.end)),
+    hoursText: hourText(hours),
+    scooter: "",
+    span: cardWhen(Date.parse(leg1.start), Date.parse(leg2.end)),
+    legs: [
+      {
+        kind: "leg",
+        label: "Leg 1",
+        when: cardWhen(Date.parse(leg1.start), Date.parse(leg1.end)),
+        hours: hourText(leg1.hours),
+        scooter: scooterName(leg1, opts.scooter.shortName),
+        orders: leg1.orders != null ? `~${Math.round(leg1.orders * 10) / 10} orders` : "",
+      },
+      {
+        kind: "break",
+        label: recharge ? "Recharge" : "Home swap",
+        when: cardWhen(Date.parse(leg1.end), Date.parse(leg2.start)),
+        hours: "",
+        scooter: "",
+        orders: phoneMin > 0 ? `${phoneMin}m phone` : "",
+      },
+      {
+        kind: "leg",
+        label: "Leg 2",
+        when: cardWhen(Date.parse(leg2.start), Date.parse(leg2.end)),
+        hours: hourText(leg2.hours),
+        scooter: scooterName(leg2, recharge ? opts.scooter.shortName : opts.spareScooter.shortName),
+        orders: leg2.orders != null ? `~${Math.round(leg2.orders * 10) / 10} orders` : "",
+      },
+    ],
+  };
+}
+
 function scooterName(stretch, fallback) {
   return stretch?.scooterShort || fallback || "";
 }
@@ -554,7 +618,7 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
         when: `${formatGoalWhen(stretch.start, stretch.end)} · ~${Math.round(stretch.hours * 10) / 10} hr`,
       }))
       : windowsFromPlan(plan);
-    const ride = weekDayLines(plan, dayOptions);
+    const ride = weekDayCard(plan, dayOptions);
     const planned = plan.plannedHours || hours;
     totalHours += planned;
     payLow += money.low;
@@ -580,7 +644,7 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
           when: `${formatGoalWhen(stretch.start, stretch.end)} · ~${Math.round(stretch.hours * 10) / 10} hr`,
         }))
         : windowsFromPlan(choicePlan);
-      const choiceRide = weekDayLines(choicePlan, dayOptions);
+      const choiceRide = weekDayCard(choicePlan, dayOptions);
       return {
         hours: choicePlan.plannedHours || hours,
         goalChip: goalMode || ordersMode ? choicePlan.goalChip : "",
@@ -596,6 +660,11 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
         split: Boolean(choicePlan.split),
         kit: choiceRide.kit,
         lines: choiceRide.lines,
+        timeOut: choiceRide.timeOut,
+        hoursText: choiceRide.hoursText,
+        scooter: choiceRide.scooter,
+        span: choiceRide.span,
+        legs: choiceRide.legs,
         turnaround: choicePlan.turnaround || null,
         plan: choicePlan,
       };
@@ -623,6 +692,11 @@ export function planWeek({ now, days, start, hoursMode, unit, sameHours, sameGoa
       split: Boolean(plan.split),
       kit: ride.kit,
       lines: ride.lines,
+      timeOut: ride.timeOut,
+      hoursText: ride.hoursText,
+      scooter: ride.scooter,
+      span: ride.span,
+      legs: ride.legs,
       turnaround: plan.turnaround || null,
       looseness,
       tag: looseness.show ? looseness.label : "",

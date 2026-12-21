@@ -165,7 +165,7 @@ test("a stalled network response falls back to the stored copy", () => {
   assert.equal(responsePlan({ network: null, cached: false }), "offline");
 
   assert.equal(NETWORK_TIMEOUT_MS, 8000);
-  assert.equal(SHELL, "walnut-shell-v37");
+  assert.equal(SHELL, "walnut-shell-v38");
   const fn = sw.slice(sw.indexOf("async function networkFirst"), sw.indexOf("async function seedPreviousShell"));
   assert.match(fn, /fetchFresh\(request\)/);
   assert.doesNotMatch(fn, /fetch\(request\)/);

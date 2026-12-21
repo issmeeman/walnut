@@ -772,34 +772,73 @@ function buildWeekSchedule() {
   renderWeekSheet();
 }
 
+function weekCardDate(label) {
+  return String(label || "").replace(/^(\S+)\s+/, "$1, ");
+}
+
+function weekGoalText(chip) {
+  return String(chip || "").replace(/^Goal\s+/, "");
+}
+
+function weekField(label, value) {
+  if (!value) return "";
+  return `<div class="week-field"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+}
+
 function weekDayCards(result) {
   return (result.days || []).map((day) => {
+    const date = weekCardDate(day.label);
     if (day.off) {
       const holiday = day.holidayNote || (day.holiday ? day.when : "");
       return `<li class="week-day off${day.holiday ? " holiday" : ""}">
-        <div class="week-day-top"><b>${esc(day.label)}</b><span class="week-off">${esc(holiday || "Day off")}</span></div>
+        <div class="week-day-top"><b>${esc(date)}</b><span class="week-off">${esc(holiday || "Day off")}</span></div>
       </li>`;
     }
-    const tag = day.tag ? `<span class="week-tag">${esc(day.tag)}</span>` : "";
-    const kit = day.kit ? `<span class="week-tag">${esc(day.kit)}</span>` : "";
     const pick = day.pick || 0;
     const choiceCount = day.choices?.length || 1;
-    const alt = pick > 0 ? `<span class="week-tag">${pick + 1} of ${choiceCount}</span>` : "";
     const score = day.score == null ? "" : `<span class="dash-score ${esc(day.band || "okay")}">${esc(String(day.score))} · ${esc(day.verdict || "")}</span>`;
-    const lines = (day.lines || []).map((line, i) => `<b class="week-when${i ? " week-leg" : ""}">${esc(line)}</b>`).join("");
+    const confidence = day.tag ? `<span class="week-confidence">${esc(day.tag)}</span>` : "";
+    const legs = day.legs || [];
+    const split = Boolean(day.split && legs.length);
+    const heroLabel = split ? "Total time" : "Time out";
+    const heroTime = day.timeOut || day.when || "";
+    const heroHours = day.hoursText || "";
+    const hero = heroTime
+      ? `<div class="week-hero">
+          <div>
+            <span>${esc(heroLabel)}</span>
+            <b>${esc(heroTime)}</b>
+            ${heroHours ? `<em>${esc(heroHours)}</em>` : ""}
+          </div>
+          ${day.payLabel ? `<div class="week-hero-pay"><span>Est. pay</span><b>${esc(day.payLabel)}</b></div>` : ""}
+        </div>`
+      : `<b class="week-when">${esc(day.when || day.error || "")}</b>`;
+    const timeline = split
+      ? `<ol class="week-legs">${legs.map((leg) => {
+        const detail = [leg.hours ? `(${leg.hours})` : "", leg.scooter ? `Scooter: ${leg.scooter}` : "", leg.orders || ""].filter(Boolean).join(" · ");
+        return `<li class="${leg.kind === "break" ? "break" : "leg"}"><span>${esc(leg.label)}</span><b>${esc(leg.when)}</b>${detail ? `<em>${esc(detail)}</em>` : ""}</li>`;
+      }).join("")}</ol>`
+      : weekField("Scooter", day.scooter || "");
+    const goal = day.goalChip ? weekField("Goal", weekGoalText(day.goalChip)) : "";
+    const notes = [
+      day.holidayNote ? `<p class="week-callout holiday">${esc(day.holidayNote)}</p>` : "",
+      day.cap ? `<p class="week-callout warn">${esc(day.cap)}</p>` : "",
+    ].join("");
     const other = choiceCount > 1
-      ? `<button type="button" class="week-other" data-action="week-other" data-date="${esc(day.date)}">Other hours</button>`
+      ? `<div class="week-foot">
+          ${pick > 0 ? `<span class="week-pick">${pick + 1} of ${choiceCount}</span>` : `<span></span>`}
+          <button type="button" class="week-other" data-action="week-other" data-date="${esc(day.date)}">Other hours</button>
+        </div>`
       : "";
     return `<li class="week-day" data-band="${esc(day.band || "okay")}">
       <div class="week-day-top">
-        <b>${esc(day.label)}</b>
-        <span class="week-pills">${tag}${kit}${alt}${score}</span>
+        <b>${esc(date)}</b>
+        <span class="week-pills">${confidence}${score}</span>
       </div>
-      ${lines || `<b class="week-when">${esc(day.when || day.error || "")}</b>`}
-      ${day.holidayNote ? `<span class="week-holiday">${esc(day.holidayNote)}</span>` : ""}
-      ${day.goalChip ? `<span class="week-goal">${esc(day.goalChip)}</span>` : ""}
-      ${day.payLabel ? `<span class="week-pay">${esc(day.payLabel)}</span>` : ""}
-      ${day.cap ? `<span class="week-cap">${esc(day.cap)}</span>` : ""}
+      ${hero}
+      ${timeline}
+      ${goal}
+      ${notes}
       ${other}
     </li>`;
   }).join("");

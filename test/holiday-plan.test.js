@@ -70,9 +70,20 @@ test("recommendations never start before 8 AM", () => {
 
 test("closed holiday cards show the skip note once", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  const card = app.slice(app.indexOf("if (day.off)"), app.indexOf("const tag = day.tag"));
+  const card = app.slice(app.indexOf("if (day.off)"), app.indexOf("const pick = day.pick"));
   assert.match(card, /week-off/);
   assert.doesNotMatch(card, /week-when/);
+});
+
+test("week plan cards label time, pay, scooter, and legs", () => {
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /Time out/);
+  assert.match(app, /Est\. pay/);
+  assert.match(app, /Total time/);
+  assert.match(app, /week-hero/);
+  assert.match(app, /Scooter:/);
+  assert.match(app, /week-callout/);
+  assert.match(app, /week-foot/);
 });
 
 test("Christmas Day and Thanksgiving are sit-out holidays", () => {

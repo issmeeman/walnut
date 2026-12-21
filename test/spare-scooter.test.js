@@ -209,12 +209,12 @@ test("$ Goal swap names each scooter and uses its real range", () => {
   }
 });
 
-test("2nd scooter picker is only in swap mode and the shell is v37", () => {
+test("2nd scooter picker is only in swap mode and the shell is v38", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(app, /spareScooterId/);
   assert.match(app, /Scooter 2/);
   assert.match(app, /opts.mode === "swap"/);
   assert.match(app, /\+ \$\{spare.shortName\}/);
-  assert.match(sw, /walnut-shell-v37/);
+  assert.match(sw, /walnut-shell-v38/);
 });
