@@ -375,6 +375,7 @@ function usableAlternate(plan, best, args) {
     const goal = Number(args.goal) || 0;
     const earned = Number(plan.expectedEarn) || 0;
     const needHours = Number(best?.hoursLow) || bestHours;
+    if (!plan.reached && score < 30) return false;
     if (!plan.reached && earned < goal * 0.65 && hours < needHours * 0.7) return false;
   } else if (args.ordersMode) {
     const need = Number(args.orderGoal) || 0;

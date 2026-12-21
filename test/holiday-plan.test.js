@@ -165,6 +165,7 @@ test("Other hours drops tiny Slow leftovers and full future days do not blame th
       if (choice === day.choices[0]) continue;
       assert.ok((choice.hours || 0) >= 1.25, `${day.label} junk hours ${choice.hours}`);
       assert.ok((choice.score || 0) >= 22, `${day.label} junk score ${choice.score}`);
+      if (!choice.ok) assert.ok((choice.score || 0) >= 30, `${day.label} slow leftover ${choice.score}`);
     }
     if ((day.choices || []).length < 2) assert.equal((day.choices || []).length <= 1, true);
   }
