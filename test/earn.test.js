@@ -17,8 +17,8 @@ import {
 import { INSIGHTS } from "../js/insights-data.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
-test("the built-in history is 106 dashes, Oct 12 to Dec 20", () => {
-  assert.equal(historyCount(), 106);
+test("the built-in history is 107 dashes, Oct 12 to Dec 20", () => {
+  assert.equal(historyCount(), 107);
   assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-20" });
   const sunday = estimatePay(0, 8 * 60 + 59);
   assert.ok(sunday.dates.includes("2026-12-13"));
@@ -161,8 +161,8 @@ test("scoreFit from insights.json is applied on load", () => {
   const baked = JSON.parse(readFileSync(new URL("../data/insights.json", import.meta.url), "utf8"));
   assert.ok(baked.scoreFit);
   assert.deepEqual(INSIGHTS.scoreFit, baked.scoreFit);
-  assert.equal(baked.generatedFrom.dashes, 106);
-  assert.equal(baked.scoreFit.n, 106);
+  assert.equal(baked.generatedFrom.dashes, 107);
+  assert.equal(baked.scoreFit.n, 107);
   const fit = currentScoreFit();
   assert.equal(fit.intercept, baked.scoreFit.intercept);
   assert.equal(fit.slope, baked.scoreFit.slope);
@@ -183,7 +183,7 @@ test("Slow and Okay scores pay about a quarter under the semester fit", () => {
   assert.ok(okay.perHour >= 24 && okay.perHour <= 26, `okay ${okay.perHour}`);
   assert.ok(slow.perHour >= 19 && slow.perHour <= 21, `slow ${slow.perHour}`);
   assert.ok(good.perHour >= 28 && good.perHour <= 31, `good ${good.perHour}`);
-  assert.ok(busy.perHour >= 33 && busy.perHour <= 36, `busy ${busy.perHour}`);
+  assert.ok(busy.perHour >= 32.5 && busy.perHour <= 36, `busy ${busy.perHour}`);
   assert.ok(okay.perHour < okay.rawPerHour * 0.8);
   assert.ok(busy.perHour < busy.rawPerHour);
 });

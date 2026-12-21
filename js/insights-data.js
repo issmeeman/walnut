@@ -11,18 +11,18 @@ export const INSIGHTS = {
         20
       ],
       "specificity": 1,
-      "headline": "Dinners run hotter · about $39/dash hr",
-      "detail": "20 dashes · $8 over your other hours",
-      "n": 20,
-      "mean": 39.72,
-      "pooled": 38.73,
-      "diff": 8.22,
-      "pooledDiff": 7.77,
-      "p": 0.0002,
+      "headline": "Dinners run hotter · about $38/dash hr",
+      "detail": "21 dashes · $8 over your other hours",
+      "n": 21,
+      "mean": 39.4,
+      "pooled": 38.48,
+      "diff": 7.89,
+      "pooledDiff": 7.51,
+      "p": 0.0003,
       "hourN": {
         "17": 9,
         "18": 7,
-        "19": 2,
+        "19": 3,
         "20": 2
       },
       "waiting": "less"
@@ -49,9 +49,9 @@ export const INSIGHTS = {
       "n": 33,
       "mean": 29.13,
       "pooled": 27.88,
-      "diff": -5.7,
-      "pooledDiff": -6.48,
-      "p": 0.0018,
+      "diff": -5.67,
+      "pooledDiff": -6.46,
+      "p": 0.0016,
       "hourN": {
         "5": 0,
         "6": 0,
@@ -63,19 +63,19 @@ export const INSIGHTS = {
     }
   ],
   "scoreFit": {
-    "intercept": 16.6,
-    "slope": 0.36,
+    "intercept": 16.9,
+    "slope": 0.35,
     "band": 8,
     "minScore": 27,
     "maxScore": 83,
-    "n": 106
+    "n": 107
   },
   "deliveryStats": {
-    "avgPay": 9.92,
-    "lowPay": 8.18,
-    "highPay": 12.48,
-    "deliveries": 594,
-    "dashes": 106
+    "avgPay": 9.89,
+    "lowPay": 8.08,
+    "highPay": 12.44,
+    "deliveries": 601,
+    "dashes": 107
   },
   "payKeep": 0.76
 };
