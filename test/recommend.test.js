@@ -521,7 +521,7 @@ test("gusts that stop the ride are left out of the plan", () => {
       ...clear,
       tempF: 50,
       windMph: 18,
-      gustMph: 41,
+      gustMph: 48,
       text: "Windy",
     };
   }
@@ -534,8 +534,9 @@ test("gusts that stop the ride are left out of the plan", () => {
     const b = Date.parse(stretch.end);
     assert.ok(!(a < badEnd && b > badStart));
   }
-  const text = plan.lines.map((line) => `${line.text} ${line.reason || ""}`).join(" ");
-  assert.match(text, /stay off the scooter|Gusts to 41/);
+  const text = `${(plan.skipNotes || []).join(" ")} ${plan.lines.map((line) => `${line.text} ${line.reason || ""}`).join(" ")}`;
+  assert.match(text, /extreme wind|Gusts to 48|stay off the scooter/);
+  assert.match(text, /normally \d+ · /);
 });
 
 test("a wind caution on the recommended hours names the reason", () => {

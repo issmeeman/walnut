@@ -1470,6 +1470,16 @@ body.week-lock { overflow: hidden; }
   background: rgba(255, 120, 110, 0.12);
   color: #ffd2cc;
 }
+.week-callout.wind {
+  border-left-color: rgba(158, 196, 240, 0.9);
+  background: rgba(126, 182, 255, 0.12);
+  color: #d7e8ff;
+}
+.week-callout.skip {
+  border-left-color: rgba(255, 196, 140, 0.8);
+  background: rgba(255, 176, 120, 0.12);
+  color: #ffe0c8;
+}
 .week-day.holiday .week-off {
   background: rgba(255, 180, 160, 0.18);
   color: #ffd2cc;

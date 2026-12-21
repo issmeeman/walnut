@@ -25,7 +25,8 @@ import {
   holidayClampedEnd,
 } from "./recommend.js";
 import { holidayInfo } from "./holidays.js";
-import { bandFor, scoreAt, verdictFor } from "./score.js";
+import { attachRideNotes } from "./skips.js";
+import { bandFor, scoreAt, verdictFor, windPaceFactor, windPayFactor } from "./score.js";
 import { formatTime, zonedParts } from "./time.js";
 
 export const GOAL_STEP_HOURS = 0.25;
@@ -100,6 +101,8 @@ export function buildQuarterSlots(start, end, ctx) {
     const at = new Date(t);
     const scored = scoreAt(at, { ...(ctx || {}), now: ctx?.now || at, planning: true });
     const rates = goalRates(scored.score);
+    const gust = scored.ride?.gustMph ?? scored.wx?.gustMph ?? null;
+    const payFactor = windPayFactor(gust);
     const level = scored.safety?.level || "unknown";
     slots.push({
       start: at,
@@ -108,9 +111,12 @@ export function buildQuarterSlots(start, end, ctx) {
       endMs: endSlot,
       hours,
       score: scored.score,
-      rate: rates.mid,
-      rateLow: rates.low,
-      rateHigh: rates.high,
+      rate: rates.mid * payFactor,
+      rateLow: rates.low * payFactor,
+      rateHigh: rates.high * payFactor,
+      gustMph: gust,
+      payFactor,
+      paceFactor: windPaceFactor(gust),
       rideable: level === "good" || level === "caution" || level === "unknown",
       safetyLevel: level,
       rangeFactor: scored.ride?.rangeFactor ?? null,
@@ -131,7 +137,7 @@ function takeFrom(slots, startIdx, maxHours, pace, batteryPct, scooter, rateKey 
     if (prevEnd != null && slot.startMs - prevEnd > 60_000) break;
     if (!canRide(slot)) break;
     usable = Math.min(usable, usableMilesFor(slot.rangeFactor, batteryPct, scooter));
-    const mph = milesPerHour(slot.score, pace);
+    const mph = milesPerHour(slot.score, pace, slot.gustMph);
     const roomHours = mph > 0 ? Math.max(0, (usable - miles) / mph) : maxHours - hours;
     const take = Math.min(slot.hours, maxHours - hours, roomHours);
     if (take < 0.1) break;
@@ -180,7 +186,7 @@ function growToGoal(slots, startIdx, goal, pace, batteryPct, scooter, maxHours, 
     if (prevEnd != null && slot.startMs - prevEnd > 60_000) break;
     if (!canRide(slot)) break;
     usable = Math.min(usable, usableMilesFor(slot.rangeFactor, batteryPct, scooter));
-    const mph = milesPerHour(slot.score, pace);
+    const mph = milesPerHour(slot.score, pace, slot.gustMph);
     const roomHours = mph > 0 ? Math.max(0, (usable - miles) / mph) : maxHours - hours;
     const take = Math.min(slot.hours, maxHours - hours, roomHours);
     if (take < 0.1) break;
@@ -518,7 +524,17 @@ export function recommendGoal({ now, goal, ctx, shifts, options, start = null, e
       plan.needsSwap = true;
     }
   }
-  return { ...base, ...plan };
+  return {
+    ...base,
+    ...attachRideNotes(plan, {
+      isoDate,
+      start: origin,
+      end: dayEnd,
+      scanEnd: endOfDashDay(now, undefined, opts.outUntil),
+      ctx: ctx || {},
+      slots,
+    }),
+  };
 }
 
 export function integratedEarn(plan) {

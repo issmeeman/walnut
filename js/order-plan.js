@@ -23,8 +23,9 @@ import {
   holidayClampedEnd,
 } from "./recommend.js";
 import { holidayInfo } from "./holidays.js";
+import { attachRideNotes } from "./skips.js";
 import { formatTime, zonedParts } from "./time.js";
-import { bandFor, estOrdersPerHour, verdictFor } from "./score.js";
+import { bandFor, estOrdersPerHour, verdictFor, windPaceFactor } from "./score.js";
 
 const STEP = 0.25;
 
@@ -70,7 +71,7 @@ function growOrders(slots, startIdx, need, batteryPct, scooter, maxHours) {
     if (prevEnd != null && slot.startMs - prevEnd > 60_000) break;
     if (!canRide(slot)) break;
     usable = Math.min(usable, usableMilesFor(slot.rangeFactor, batteryPct, scooter));
-    const rate = estOrdersPerHour(slot.score);
+    const rate = estOrdersPerHour(slot.score) * windPaceFactor(slot.gustMph);
     const roomOrders = rate > 0 ? Math.max(0, (usable - miles) / MILES_PER_ORDER) : 0;
     const roomHours = rate > 0 ? roomOrders / rate : 0;
     const take = Math.min(slot.hours, maxHours - hours, roomHours, (need - orders) / Math.max(rate, 0.01));
@@ -358,5 +359,15 @@ export function recommendOrders({ now, orders, ctx, options, start = null, end =
       plan.needsSwap = true;
     }
   }
-  return { ...base, ...plan };
+  return {
+    ...base,
+    ...attachRideNotes(plan, {
+      isoDate,
+      start: origin,
+      end: dayEnd,
+      scanEnd: endOfDashDay(now, undefined, opts.outUntil),
+      ctx: ctx || {},
+      slots,
+    }),
+  };
 }

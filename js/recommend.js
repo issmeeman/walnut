@@ -1,7 +1,8 @@
 import { payFromScore } from "./earn.js";
-import { estOrdersPerHour, scoreAt, bandFor, verdictFor } from "./score.js";
+import { estOrdersPerHour, scoreAt, bandFor, verdictFor, windPaceFactor, windPayFactor } from "./score.js";
 import { DEFAULT_SCOOTER_ID, formatChargeHours, scooterById, spareScooterIdFor } from "./scooters.js";
 import { holidayCloseHour, holidayInfo, isClosedHoliday } from "./holidays.js";
+import { attachRideNotes } from "./skips.js";
 import { formatHour, formatTime, zonedParts, zonedTimeToUtc } from "./time.js";
 import { TZ } from "./util.js";
 
@@ -281,9 +282,9 @@ export function milesPaceFromShifts(shifts) {
   };
 }
 
-export function milesPerHour(score, pace) {
-  if (pace?.measured && pace.mph > 0) return pace.mph;
-  return estOrdersPerHour(score) * MILES_PER_ORDER;
+export function milesPerHour(score, pace, gustMph = null) {
+  const base = pace?.measured && pace.mph > 0 ? pace.mph : estOrdersPerHour(score) * MILES_PER_ORDER;
+  return base * windPaceFactor(gustMph);
 }
 
 export function safeMilesFor(rangeFactor, scooter = null) {
@@ -492,6 +493,9 @@ export function buildSlots(now, end, ctx) {
       safetyLevel: level,
       safetyReason: safetyReasonFor(scored),
       rangeFactor: scored.ride?.rangeFactor ?? null,
+      gustMph: scored.ride?.gustMph ?? scored.wx?.gustMph ?? null,
+      payFactor: windPayFactor(scored.ride?.gustMph ?? scored.wx?.gustMph),
+      paceFactor: windPaceFactor(scored.ride?.gustMph ?? scored.wx?.gustMph),
       unconfirmed: Boolean(scored.unconfirmed),
       weatherMissing: Boolean(scored.weatherMissing),
       why: scored.why || "",
@@ -533,7 +537,7 @@ function takePiece(slot, take, pace, startMs = slot.startMs) {
     hours: take,
     startMs,
     endMs,
-    miles: take * milesPerHour(slot.score, pace),
+    miles: take * milesPerHour(slot.score, pace, slot.gustMph),
   };
 }
 
@@ -595,7 +599,7 @@ function growWindow(slots, startIdx, hoursWanted, pace, phoneDashHours, batteryP
     if (prevEnd != null && slot.startMs - prevEnd > 60000) break;
     if (!canRide(slot)) break;
     usable = Math.min(usable, usableMilesFor(slot.rangeFactor, batteryPct, scooter));
-    const mph = milesPerHour(slot.score, pace);
+    const mph = milesPerHour(slot.score, pace, slot.gustMph);
     const roomHours = mph > 0 ? Math.max(0, (usable - miles) / mph) : capHours - acc;
     const take = Math.min(slot.hours, capHours - acc, roomHours);
     if (take <= 1e-6) break;
@@ -811,9 +815,12 @@ function legDetail(win, extra = "") {
 
 function tripPay(win) {
   const pay = payFromScore(win.score);
-  const low = Math.max(0, Math.round(pay.low * win.hours));
-  const high = Math.max(low, Math.round(pay.high * win.hours));
-  const orders = estOrdersPerHour(win.score) * win.hours;
+  const factor = win.hours
+    ? (win.pieces || []).reduce((sum, piece) => sum + (Number(piece.payFactor) || 1) * (Number(piece.take) || Number(piece.hours) || 0), 0) / win.hours
+    : 1;
+  const low = Math.max(0, Math.round(pay.low * win.hours * factor));
+  const high = Math.max(low, Math.round(pay.high * win.hours * factor));
+  const orders = estOrdersPerHour(win.score) * win.hours * factor;
   const orderLow = Math.max(1, Math.round(orders - 0.4));
   const orderHigh = Math.max(orderLow, Math.round(orders + 0.4));
   return {
@@ -929,6 +936,9 @@ function publicStretch(win, extra = {}) {
     end: new Date(win.endMs).toISOString(),
     hours: win.hours,
     score: Math.round(win.score),
+    payFactor: win.hours
+      ? (win.pieces || []).reduce((sum, piece) => sum + (Number(piece.payFactor) || 1) * (Number(piece.take) || Number(piece.hours) || 0), 0) / win.hours
+      : 1,
     miles: Math.round(win.miles * 10) / 10,
     packMiles: Math.round((win.miles + COMMUTE_ROUND_TRIP_MI) * 10) / 10,
     safeMiles: win.safeMiles,
@@ -1330,5 +1340,13 @@ export function recommendDash({ now, hours, ctx, shifts, options } = {}) {
   const pace = milesPaceFromShifts(shifts);
   const slots = buildSlots(start, end, ctx || {});
   const plan = planFromSlots(slots, parsed.hours, pace, start, options);
-  return { ok: true, ...base, ...plan, asked: parsed.hours, remainingHours, end: end.toISOString() };
+  const scanEnd = endOfDashDay(now, TZ, opts0.outUntil);
+  return {
+    ok: true,
+    ...base,
+    ...attachRideNotes(plan, { isoDate, start, end, scanEnd, ctx: ctx || {}, slots }),
+    asked: parsed.hours,
+    remainingHours,
+    end: end.toISOString(),
+  };
 }

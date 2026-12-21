@@ -379,7 +379,7 @@ export function safetyFor(wx, aqi, alerts, date) {
     if (/ice|freezing rain|sleet/i.test(name)) bump("stop", event, { id: "alert-ice", phrase: event });
     else if (/blizzard|snow squall|winter storm/i.test(name)) bump("stop", event, { id: "alert-snow", phrase: event });
     else if (/tornado|severe thunderstorm/i.test(name)) bump("stop", event, { id: "alert-storm", phrase: event });
-    else if (/high wind|wind advisory|wind warning/i.test(name)) bump("poor", event, { id: "alert-wind", phrase: event });
+    else if (/high wind|wind advisory|wind warning/i.test(name)) bump("caution", event, { id: "alert-wind", phrase: event });
     else if (/flood|excessive heat|extreme cold/i.test(name)) bump("caution", event, { id: "alert", phrase: event });
   }
   if (wx.ice) bump("stop", "Ice or freezing rain. Don't ride.", { id: "ice", phrase: "ice" });
@@ -389,13 +389,16 @@ export function safetyFor(wx, aqi, alerts, date) {
     bump("poor", "Snow. Traction will be bad.", { id: "snow", phrase: "snow" });
   }
   const gust = finite(wx.gustMph, finite(wx.windMph));
-  if (gust >= 38) {
+  if (gust >= 45) {
     bump("stop", `Gusts around ${Math.round(gust)} mph. Too much for a scooter.`, {
       id: "gust",
       phrase: `gusts to ${Math.round(gust)} mph`,
     });
-  } else if (gust >= 28) {
-    bump("poor", `Gusts around ${Math.round(gust)} mph.`, { id: "gust", phrase: `gusts to ${Math.round(gust)} mph` });
+  } else if (gust >= 25) {
+    bump("caution", `Gusts around ${Math.round(gust)} mph. Rideable, with extra battery draw.`, {
+      id: "gust",
+      phrase: `gusts to ${Math.round(gust)} mph`,
+    });
   } else if (finite(wx.windMph) >= 20) {
     bump("caution", `Wind around ${Math.round(wx.windMph)} mph.`, { id: "wind", phrase: `wind at ${Math.round(wx.windMph)} mph` });
   }
@@ -435,7 +438,25 @@ function daylightLine(date) {
   return "It's dark. Use a light.";
 }
 
-export function rangeFactor(tempF, windMph) {
+export const WIND_RIDE_GUST = 25;
+export const WIND_STOP_GUST = 45;
+export function windyGust(gustMph) {
+  const gust = Number(gustMph);
+  return Number.isFinite(gust) && gust >= WIND_RIDE_GUST && gust < WIND_STOP_GUST;
+}
+
+/** Pay and pace trim: 15% at 25–34 mph gusts, 25% at 35–44 mph. */
+export function windPayFactor(gustMph) {
+  const gust = Number(gustMph);
+  if (!windyGust(gust)) return 1;
+  return gust >= 35 ? 0.75 : 0.85;
+}
+
+export function windPaceFactor(gustMph) {
+  return windPayFactor(gustMph);
+}
+
+export function rangeFactor(tempF, windMph, gustMph = null) {
   if (!Number.isFinite(tempF)) return null;
   let t;
   if (tempF >= 70) t = 1;
@@ -444,7 +465,9 @@ export function rangeFactor(tempF, windMph) {
   else if (tempF >= 15) t = 0.65 + ((tempF - 15) / 17) * 0.15;
   else t = 0.55;
   const windCut = Math.min(0.18, Math.max(0, finite(windMph) - 8) * 0.008);
-  return clamp(t * (1 - windCut), 0.4, 1);
+  const gust = Number(gustMph);
+  const gustCut = windyGust(gust) ? Math.min(0.16, 0.08 + (gust - WIND_RIDE_GUST) * 0.004) : 0;
+  return clamp(t * (1 - windCut) * (1 - gustCut), 0.4, 1);
 }
 
 export function estOrdersPerHour(score) {
@@ -697,7 +720,7 @@ export function scoreAt(date, ctx) {
         ? `${roundedDelta} above a typical ${when}`
         : `${Math.abs(roundedDelta)} below a typical ${when}`;
   const usualRange = finite(context.usualRangeMi, 18);
-  const factor = actual.wx ? rangeFactor(actual.wx.tempF, actual.wx.windMph) : null;
+  const factor = actual.wx ? rangeFactor(actual.wx.tempF, actual.wx.windMph, actual.wx.gustMph) : null;
   const structural = Object.values(actual.components).reduce((s, v) => s + v, 0);
   return {
     at: date.toISOString(),
