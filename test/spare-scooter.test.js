@@ -10,7 +10,7 @@ import {
   remainingChargeMinutes,
   usableMilesFor,
 } from "../js/recommend.js";
-import { defaultSpareScooterId, scooterById, spareScooterIdFor } from "../js/scooters.js";
+import { applyScooterChoice, defaultSpareScooterId, scooterById, spareScooterIdFor } from "../js/scooters.js";
 import { defaultLog, loadLog, saveLog } from "../js/storage.js";
 import { hourKey, zonedTimeToUtc } from "../js/time.js";
 
@@ -70,6 +70,36 @@ function ctxAt(now) {
     weatherHours,
   };
 }
+
+test("stale matching scooters and a primary switch keep leg 1 and leg 2 different", () => {
+  assert.equal(spareScooterIdFor({ scooterId: "gt06", spareScooterId: "gt06" }), "navee");
+  assert.equal(spareScooterIdFor({ scooterId: "navee", spareScooterId: "navee" }), "gt06");
+  assert.equal(spareScooterIdFor({ scooterId: "gt06", spareScooterId: "missing" }), "navee");
+  const flipped = applyScooterChoice({ scooterId: "navee", spareScooterId: "gt06" }, "gt06");
+  assert.equal(flipped.scooterId, "gt06");
+  assert.equal(flipped.spareScooterId, "navee");
+  const stale = defaultLog();
+  stale.settings.scooterId = "gt06";
+  stale.settings.spareScooterId = "gt06";
+  saveLog(stale);
+  assert.equal(loadLog().settings.spareScooterId, "navee");
+  const opts = normalizeDashOptions({ mode: "swap", scooterId: "gt06", spareScooterId: "gt06" });
+  assert.equal(opts.scooterId, "gt06");
+  assert.equal(opts.spareScooterId, "navee");
+  const start = at(2026, 12, 18, 12, 0);
+  const plan = planFromSlots(halfHours(start, 20, 78), 4, { measured: true, mph: 4, n: 6, note: "measured" }, start, {
+    mode: "swap", scooterId: "gt06", spareScooterId: "gt06", batteryPct: 100, spareBatteryPct: 100, breakPhoneMin: 45, phonePct: 100,
+  });
+  assert.equal(plan.split, true, plan.summary);
+  assert.equal(plan.stretches[0].scooterShort, "GT06");
+  assert.equal(plan.stretches[1].scooterShort, "NAVEE");
+  assert.notEqual(plan.stretches[0].scooterId, plan.stretches[1].scooterId);
+  const home = (plan.lines || []).find((line) => line.kind === "turnaround");
+  assert.match(home?.detail || home?.reason || "", /Swap scooter · NAVEE/);
+  assert.doesNotMatch(home?.detail || "", /Swap scooter · GT06/);
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /scooterPickHtml\("spareScooterId", opts\.spareScooterId, "Scooter 2", opts\.scooterId\)/);
+});
 
 test("spare scooter defaults to a different model and can be any of the three", () => {
   assert.equal(defaultSpareScooterId("gt06"), "navee");
@@ -209,12 +239,12 @@ test("$ Goal swap names each scooter and uses its real range", () => {
   }
 });
 
-test("2nd scooter picker is only in swap mode and the shell is v43", () => {
+test("2nd scooter picker is only in swap mode and the shell is v44", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(app, /spareScooterId/);
   assert.match(app, /Scooter 2/);
   assert.match(app, /opts.mode === "swap"/);
   assert.match(app, /\+ \$\{spare.shortName\}/);
-  assert.match(sw, /walnut-shell-v43/);
+  assert.match(sw, /walnut-shell-v44/);
 });

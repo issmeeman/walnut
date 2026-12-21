@@ -448,11 +448,11 @@ function setupOpen(plan) {
   return Boolean(state.dashSetupOpen);
 }
 
-function scooterPickHtml(setting, selected, label) {
+function scooterPickHtml(setting, selected, label, excludeId = "") {
   return `<div class="scooter-pick">
     <span class="scooter-pick-label">${esc(label)}</span>
-    <div class="scooter-logos" role="group" aria-label="${esc(label)}">
-      ${SCOOTERS.map((row) => {
+    <div class="scooter-logos${excludeId ? " spare" : ""}" role="group" aria-label="${esc(label)}">
+      ${SCOOTERS.filter((row) => row.id !== excludeId).map((row) => {
         const logo = scooterLogo(row.id);
         const on = selected === row.id;
         return `<button type="button" class="scooter-logo${on ? " on" : ""}" data-action="scooter-pick" data-setting="${esc(setting)}" data-scooter="${esc(row.id)}" aria-pressed="${on ? "true" : "false"}" aria-label="${esc(logo.label)}">${logo.svg}</button>`;
@@ -518,7 +518,7 @@ function dashHtml() {
         ${needsAllFull(opts) ? `<button type="button" class="dash-all-full" data-action="dash-all-full">All full</button>` : ""}
       </div>
       ${batteryRow("batteryPct", opts.mode === "swap" ? "Scooter 1" : "Battery", opts.batteryPct, scooterById(opts.scooterId))}
-      ${opts.mode === "swap" ? `${scooterPickHtml("spareScooterId", opts.spareScooterId, "Scooter 2")}
+      ${opts.mode === "swap" ? `${scooterPickHtml("spareScooterId", opts.spareScooterId, "Scooter 2", opts.scooterId)}
         ${batteryRow("spareBatteryPct", "Scooter 2", opts.spareBatteryPct, scooterById(opts.spareScooterId))}` : ""}
       ${phoneRow(opts.phonePct)}
       ${opts.mode === "one" ? "" : breakPhoneRow(opts.breakPhoneMin)}
@@ -2292,14 +2292,15 @@ function bind() {
     } else if (action === "scooter-pick") {
       const id = scooterById(el.dataset.scooter).id;
       if (el.dataset.setting === "spareScooterId") {
-        state.log.settings.spareScooterId = id;
+        if (id === scooterById(state.log.settings.scooterId).id) return;
+        state.log.settings.spareScooterId = spareScooterIdFor({ scooterId: state.log.settings.scooterId, spareScooterId: id });
         saveLog(state.log);
         state.weekResult = null;
         if (state.dashAsked) recompute();
         else renderNow();
       } else {
         state.log.settings = { ...state.log.settings, ...applyScooterChoice(state.log.settings, id) };
-        if (!state.log.settings.spareScooterId) state.log.settings.spareScooterId = spareScooterIdFor(state.log.settings);
+        state.log.settings.spareScooterId = spareScooterIdFor(state.log.settings);
         saveLog(state.log);
         state.weekResult = null;
         recompute();
@@ -2575,7 +2576,7 @@ function bind() {
     }
     if (t.dataset.setting === "scooterId") {
       state.log.settings = { ...state.log.settings, ...applyScooterChoice(state.log.settings, t.value) };
-      if (!state.log.settings.spareScooterId) state.log.settings.spareScooterId = spareScooterIdFor(state.log.settings);
+      state.log.settings.spareScooterId = spareScooterIdFor(state.log.settings);
       saveLog(state.log);
       state.weekResult = null;
       recompute();
@@ -2583,7 +2584,7 @@ function bind() {
       renderNow();
     }
     if (t.dataset.setting === "spareScooterId") {
-      state.log.settings.spareScooterId = scooterById(t.value).id;
+      state.log.settings.spareScooterId = spareScooterIdFor({ scooterId: state.log.settings.scooterId, spareScooterId: t.value });
       saveLog(state.log);
       state.weekResult = null;
       if (state.dashAsked) recompute();

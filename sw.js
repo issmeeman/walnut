@@ -1,4 +1,4 @@
-const SHELL = "walnut-shell-v43";
+const SHELL = "walnut-shell-v44";
 const PREFS_CACHE = "walnut-prefs";
 const NETWORK_TIMEOUT_MS = 8000;
 const SHELL_PREFIX = "walnut-shell-";

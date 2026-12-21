@@ -26,5 +26,5 @@ test("scooter selectors use brand logo pills and drop charge-time labels", () =>
   assert.match(css, /\.scooter-logo\.on/);
   assert.match(css, /min-height: 32px/);
   assert.match(sw, /js\/scooter-logos\.js/);
-  assert.match(sw, /walnut-shell-v43/);
+  assert.match(sw, /walnut-shell-v44/);
 });

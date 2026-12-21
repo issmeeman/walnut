@@ -48,8 +48,10 @@ export function defaultSpareScooterId(scooterId) {
 }
 
 export function spareScooterIdFor(settings = {}) {
-  if (settings.spareScooterId) return scooterById(settings.spareScooterId).id;
-  return defaultSpareScooterId(settings.scooterId);
+  const primary = scooterById(settings.scooterId).id;
+  const spare = SCOOTERS.some((row) => row.id === settings.spareScooterId) ? settings.spareScooterId : "";
+  if (spare && spare !== primary) return spare;
+  return defaultSpareScooterId(primary);
 }
 
 /** Crisp PACK line for the scooter currently selected. */
@@ -106,7 +108,12 @@ export function migrateRangeSettings(settings = {}) {
 
 export function applyScooterChoice(settings = {}, scooterId) {
   const scooter = scooterById(scooterId);
+  const previous = scooterById(settings.scooterId).id;
+  const spare = spareScooterIdFor(settings);
   const next = { ...settings, scooterId: scooter.id, rangeOverrides: rangeOverridesFrom(settings) };
+  next.spareScooterId = spare === scooter.id
+    ? (previous !== scooter.id ? previous : defaultSpareScooterId(scooter.id))
+    : spare;
   next.usualRangeMi = mildRangeFor(next, scooter.id);
   return next;
 }
