@@ -778,7 +778,6 @@ function weekDayCards(result) {
       const holiday = day.holidayNote || (day.holiday ? day.when : "");
       return `<li class="week-day off${day.holiday ? " holiday" : ""}">
         <div class="week-day-top"><b>${esc(day.label)}</b><span class="week-off">${esc(holiday || "Day off")}</span></div>
-        ${holiday ? `<b class="week-when">${esc(holiday)}</b>` : ""}
       </li>`;
     }
     const tag = day.tag ? `<span class="week-tag">${esc(day.tag)}</span>` : "";

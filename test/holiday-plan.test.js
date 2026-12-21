@@ -68,6 +68,13 @@ test("recommendations never start before 8 AM", () => {
   assert.ok(hourOf(goal.stretches[0].start) >= 8, goal.stretches[0].start);
 });
 
+test("closed holiday cards show the skip note once", () => {
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const card = app.slice(app.indexOf("if (day.off)"), app.indexOf("const tag = day.tag"));
+  assert.match(card, /week-off/);
+  assert.doesNotMatch(card, /week-when/);
+});
+
 test("Christmas Day and Thanksgiving are sit-out holidays", () => {
   const now = at(2026, 12, 21, 9, 0);
   const plan = planWeek({
