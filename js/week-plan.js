@@ -359,16 +359,51 @@ function planUsable(plan, { ordersMode, goalMode, hours }) {
   return coversAsk(plan, hours) || Boolean((plan?.stretches || []).length);
 }
 
+function usableAlternate(plan, best, args) {
+  if (!planUsable(plan, args)) return false;
+  const hours = Number(plan.plannedHours) || 0;
+  const bestHours = Number(best?.plannedHours) || 0;
+  const stretches = plan.stretches || [];
+  const stretchHours = stretches.reduce((sum, row) => sum + (Number(row.hours) || 0), 0);
+  const score = Number(plan.score) || (stretchHours
+    ? stretches.reduce((sum, row) => sum + (Number(row.score) || 0) * (Number(row.hours) || 0), 0) / stretchHours
+    : 0);
+  if (hours < 1.25) return false;
+  if (score < 22) return false;
+  if (bestHours >= 3 && hours < Math.max(2, bestHours * 0.55)) return false;
+  if (args.goalMode) {
+    const goal = Number(args.goal) || 0;
+    const earned = Number(plan.expectedEarn) || 0;
+    const needHours = Number(best?.hoursLow) || bestHours;
+    if (!plan.reached && earned < goal * 0.65 && hours < needHours * 0.7) return false;
+  } else if (args.ordersMode) {
+    const need = Number(args.orderGoal) || 0;
+    if (!plan.reached && (Number(plan.plannedOrders) || 0) < need * 0.65) return false;
+  } else if (!coversAsk(plan, args.hours)) {
+    return false;
+  }
+  return true;
+}
+
 export function collectChoices(best, args, limit = 4) {
   const choices = [];
   const spans = [];
-  let plan = best;
-  while (planUsable(plan, args) && choices.length < limit) {
+  if (planUsable(best, args)) {
+    const span = planSpan(best);
+    if (span) {
+      choices.push(best);
+      spans.push(span);
+    }
+  }
+  let guard = 0;
+  while (choices.length < limit && guard < 8) {
+    guard += 1;
+    const plan = planOneDay({ ...args, exclude: spans });
+    if (!planUsable(plan, args)) break;
     const span = planSpan(plan);
     if (!span || spans.some((prev) => spansOverlap(prev, span))) break;
-    choices.push(plan);
     spans.push(span);
-    plan = planOneDay({ ...args, exclude: spans });
+    if (usableAlternate(plan, best, args)) choices.push(plan);
   }
   return choices;
 }

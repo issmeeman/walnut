@@ -130,6 +130,48 @@ export function scooterLegHours(scooter, phoneDashHours = PHONE_DASH_HOURS) {
   return cap;
 }
 
+export function maxDashHours(opts = {}) {
+  const first = scooterLegHours(opts.scooter, opts.phoneDashHours);
+  if (opts.mode === "one") return first;
+  const second = opts.mode === "swap" ? opts.spareScooter : opts.scooter;
+  return first + scooterLegHours(second, opts.phoneDashHours);
+}
+
+function hourCapText(hours) {
+  const n = Math.round(Number(hours) * 10) / 10;
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+/** Explain a missed $ / orders goal without blaming the cutoff unless the clock actually ran out. */
+export function shortfallCap({
+  reached,
+  plannedHours,
+  planEndMs,
+  dayEndMs,
+  slots,
+  hoursLow,
+  hoursHigh,
+  goalLabel,
+  opts,
+  cutoff,
+} = {}) {
+  if (reached) return "";
+  const rideableHours = (slots || [])
+    .filter((slot) => slot && slot.rideable !== false && slot.safetyLevel !== "stop" && slot.safetyLevel !== "poor")
+    .reduce((sum, slot) => sum + (Number(slot.hours) || 0), 0);
+  const maxHours = maxDashHours(opts);
+  const planned = Number(plannedHours) || 0;
+  const needed = Number(hoursHigh) > 0 ? Number(hoursHigh) : Number(hoursLow) > 0 ? Number(hoursLow) : planned;
+  const hitRuntime = planned >= maxHours - 0.2;
+  const endsAtCutoff = Number.isFinite(planEndMs) && Number.isFinite(dayEndMs) && planEndMs >= dayEndMs - 12 * 60000;
+  const battery = `Scooter battery cap (~${hourCapText(maxHours)} hr) — short of ${goalLabel}`;
+  if (hitRuntime) return battery;
+  if (endsAtCutoff && rideableHours + 0.25 >= needed) return `Not enough hours left before ${cutoff}.`;
+  if (rideableHours + 0.25 < needed) return `Rideable hours too short for ${goalLabel}`;
+  if (endsAtCutoff) return `Not enough hours left before ${cutoff}.`;
+  return battery;
+}
+
 export function parseDashHours(raw) {
   if (raw == null || String(raw).trim() === "") return { error: "Enter how many hours you want to dash." };
   const n = Number(String(raw).trim());

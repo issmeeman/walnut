@@ -143,6 +143,43 @@ test("planning scores keep dinner ahead of the 9 AM CVS bump", () => {
   assert.ok(dinner.score > nine.score + 10, `dinner ${dinner.score} vs 9 AM planning ${nine.score}`);
 });
 
+test("Other hours drops tiny Slow leftovers and full future days do not blame the cutoff", () => {
+  const snap = JSON.parse(readFileSync(new URL("../data/snapshot.json", import.meta.url), "utf8"));
+  const now = at(2026, 12, 21, 9, 50);
+  const ctx = {
+    now, academic, events: snap.events, games: snap.games, holidays: snap.holidays,
+    headlines: snap.headlines, closures: snap.closures, alerts: snap.alerts, aqi: snap.aqi,
+    learning: EMPTY_LEARNING, weatherLive: true, usualRangeMi: 18, weatherHours: snap.weatherHours, cvsLogs: [],
+  };
+  const week = planWeek({
+    now, days: 7, start: "today", hoursMode: "custom", unit: "goal",
+    dayGoals: {
+      "2026-12-21": 110, "2026-12-22": 110, "2026-12-23": 110,
+      "2026-12-24": 130, "2026-12-25": 150, "2026-12-26": 150, "2026-12-27": 150,
+    },
+    ctx, shifts: [],
+    options: { mode: "swap", scooterId: "navee", spareScooterId: "gt06", outUntil: "22:00", batteryPct: 100, spareBatteryPct: 100, phonePct: 100 },
+  });
+  for (const day of week.days) {
+    for (const choice of day.choices || []) {
+      if (choice === day.choices[0]) continue;
+      assert.ok((choice.hours || 0) >= 1.25, `${day.label} junk hours ${choice.hours}`);
+      assert.ok((choice.score || 0) >= 22, `${day.label} junk score ${choice.score}`);
+    }
+    if ((day.choices || []).length < 2) assert.equal((day.choices || []).length <= 1, true);
+  }
+  const sat = week.days.find((day) => day.date === "2026-12-26");
+  const sun = week.days.find((day) => day.date === "2026-12-27");
+  for (const day of [sat, sun]) {
+    if (!day || day.ok) continue;
+    const lastEnd = Date.parse(day.windows[day.windows.length - 1].end);
+    if (lastEnd < at(2026, 12, day.date.slice(-2) * 1, 21, 30).getTime()) {
+      assert.doesNotMatch(day.cap || "", /Not enough hours left before 10 PM/);
+      assert.match(day.cap || "", /Scooter battery cap|Rideable hours too short/);
+    }
+  }
+});
+
 test("the live Dec 23-27 snapshot no longer starts before 8 or works Christmas", () => {
   const snap = JSON.parse(readFileSync(new URL("../data/snapshot.json", import.meta.url), "utf8"));
   const now = at(2026, 12, 21, 9, 41);

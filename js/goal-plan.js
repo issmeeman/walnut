@@ -16,6 +16,7 @@ import {
   phoneChargeMinutes,
   remainingChargeMinutes,
   scooterLegHours,
+  shortfallCap,
   turnaroundFor,
   usableMilesFor,
   dashStartAt,
@@ -428,7 +429,18 @@ function describeGoal(win, slots, goal, opts, now, pace, meta = {}) {
   if (!reached) {
     cap = opts.mode === "one"
       ? `Switch to 2nd scooter or Recharge same for $${goal}.`
-      : `Not enough hours left before ${cutoff}.`;
+      : shortfallCap({
+        reached,
+        plannedHours: hours,
+        planEndMs: win.split ? win.leg2.endMs : win.endMs,
+        dayEndMs: meta.dayEndMs,
+        slots,
+        hoursLow,
+        hoursHigh,
+        goalLabel: `$${goal} goal`,
+        opts,
+        cutoff,
+      });
     lines.push({ kind: "need", tag: "GOAL CAP", text: bestWord, detail: cap, reason: cap });
   }
   return {
@@ -497,7 +509,7 @@ export function recommendGoal({ now, goal, ctx, shifts, options, start = null, e
     win = betterWindow(win, split);
   }
   if (!win) return { ok: false, ...base, error: `No rideable window left before ${cutoff}.` };
-  const plan = describeGoal(win, slots, parsed.dollars, opts, start ? null : now, pace, { today, cutoff });
+  const plan = describeGoal(win, slots, parsed.dollars, opts, start ? null : now, pace, { today, cutoff, dayEndMs: dayEnd.getTime() });
   if (opts.mode === "one" && !plan.reached) {
     const split = bestSplit(slots, parsed.dollars, pace, { ...opts, mode: "swap", spareBatteryPct: opts.spareBatteryPct ?? 100 }, start ? null : now);
     if (split?.reached) {
