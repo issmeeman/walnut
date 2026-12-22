@@ -45,7 +45,7 @@ test("Friday evening rain shows the dinner line, not a weather or $45 claim", ()
   assert.match(rainy.headline, /Dinners run hotter/);
   assert.match(rainy.headline, /\$38\/dash hr/);
   assert.match(rainy.detail, /21 dashes/);
-  assert.match(rainy.detail, /\$8 over/);
+  assert.match(rainy.detail, /\$7 over/);
   assert.match(rainy.detail, /this hour is thin/);
   assert.doesNotMatch(rainy.detail, /waiting/);
   assert.doesNotMatch(`${rainy.headline} ${rainy.detail}`, /45|rain|cold|snow|wind|CVS|Supremo|best slot/i);
@@ -56,7 +56,7 @@ test("a cold dry weekday morning uses the morning line and does not mention the 
   assert.equal(early.id, "weekday-morning");
   assert.match(early.headline, /Weekday mornings run cooler/);
   assert.match(early.headline, /\$28\/dash hr/);
-  assert.match(early.detail, /34 dashes/);
+  assert.match(early.detail, /35 dashes/);
   assert.match(early.detail, /from more waiting/);
   assert.equal(early.thin, false);
   const late = insightView({ dow: 4, hour: 9, minute: 20 }, coldDry);
@@ -118,19 +118,19 @@ test("a blank active_min stays out of the active-hour average", () => {
   const morning = csv.find((line) => line.startsWith("2026-12-21,Mon,08:57,")).split(",");
   assert.equal(morning[5], "");
   assert.equal(morning[6], "63");
-  assert.equal(baked.generatedFrom.dashes, 109);
-  assert.equal(baked.baseline.n, 109);
-  assert.equal(baked.baseline.activeN, 108);
+  assert.equal(baked.generatedFrom.dashes, 110);
+  assert.equal(baked.baseline.n, 110);
+  assert.equal(baked.baseline.activeN, 109);
   assert.ok(Number.isFinite(baked.baseline.activeHr));
   assert.ok(baked.baseline.activeHr > 20 && baked.baseline.activeHr < 80);
   assert.ok(Number.isFinite(baked.baseline.dashHr));
 });
 
 test("insights.json carries the rebuilt scoreFit for the dash log", () => {
-  assert.equal(baked.generatedFrom.dashes, 109);
-  assert.equal(baked.generatedFrom.last, "2026-12-21");
-  assert.equal(baked.scoreFit.n, 109);
-  assert.equal(INSIGHTS.scoreFit.n, 109);
+  assert.equal(baked.generatedFrom.dashes, 110);
+  assert.equal(baked.generatedFrom.last, "2026-12-22");
+  assert.equal(baked.scoreFit.n, 110);
+  assert.equal(INSIGHTS.scoreFit.n, 110);
   assert.ok(Number.isFinite(baked.scoreFit.intercept));
   assert.ok(Number.isFinite(baked.scoreFit.slope));
   assert.ok(baked.scoreFit.band > 0);

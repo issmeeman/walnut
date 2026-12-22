@@ -17,9 +17,9 @@ import {
 import { INSIGHTS } from "../js/insights-data.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
-test("the built-in history is 109 dashes, Oct 12 to Dec 21", () => {
-  assert.equal(historyCount(), 109);
-  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-21" });
+test("the built-in history is 110 dashes, Oct 12 to Dec 22", () => {
+  assert.equal(historyCount(), 110);
+  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-22" });
   const sunday = estimatePay(0, 8 * 60 + 59);
   assert.ok(sunday.dates.includes("2026-12-13"));
   const combined = ((23 + 32.9) / (104 + 86)) * 60;
@@ -132,7 +132,7 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v46/);
+  assert.match(sw, /walnut-shell-v47/);
   assert.match(sw, /js\/earn\.js/);
 });
 
@@ -162,8 +162,8 @@ test("scoreFit from insights.json is applied on load", () => {
   const baked = JSON.parse(readFileSync(new URL("../data/insights.json", import.meta.url), "utf8"));
   assert.ok(baked.scoreFit);
   assert.deepEqual(INSIGHTS.scoreFit, baked.scoreFit);
-  assert.equal(baked.generatedFrom.dashes, 109);
-  assert.equal(baked.scoreFit.n, 109);
+  assert.equal(baked.generatedFrom.dashes, 110);
+  assert.equal(baked.scoreFit.n, 110);
   const fit = currentScoreFit();
   assert.equal(fit.intercept, baked.scoreFit.intercept);
   assert.equal(fit.slope, baked.scoreFit.slope);
