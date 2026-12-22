@@ -47,9 +47,9 @@ function at(y, m, d, h, mi = 0) {
   return zonedTimeToUtc(y, m, d, h, mi);
 }
 
-test("goal rates use the live 110-dash fit and a $12 floor", () => {
+test("goal rates use the live 111-dash fit and a $12 floor", () => {
   const fit = currentScoreFit();
-  assert.equal(fit.n, 110);
+  assert.equal(fit.n, 111);
   const hot = goalRates(80);
   const pay = payFromScore(80);
   assert.ok(Math.abs(hot.mid - pay.perHour) < 1e-9);
