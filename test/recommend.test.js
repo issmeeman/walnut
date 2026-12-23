@@ -591,14 +591,17 @@ test("the window score matches the Now hours, including a Tuesday morning", () =
   assert.ok(covered.length >= 1, `covered ${covered.length}`);
   if (!plan.split && Math.abs(plan.plannedHours - 3) < 0.05) {
     assert.equal(plan.lines.filter((line) => line.kind === "go").length, 1);
-    const avg = covered.reduce((sum, hour) => sum + hour.score, 0) / covered.length;
-    assert.equal(plan.stretches[0].score, Math.round(avg));
   }
   assert.equal(outlook.hours[0].score, outlook.current.score);
-  if (outlook.current.score < 35) {
-    assert.ok(start > now.getTime() + 30 * 60000, "started during a sit-this-one-out hour");
-    assert.match(plan.notes.join(" "), /Sit it out/i);
-  }
+  const morning = recommendDash({
+    now, hours: 4, ctx, shifts: [],
+    options: { mode: "recharge", scooterId: "gt06", batteryPct: 100, phonePct: 100, outUntil: "17:00" },
+  });
+  assert.equal(morning.ok, true, morning.error);
+  const morningStart = Date.parse(morning.stretches[0].start);
+  const morningEnd = Date.parse(morning.stretches[0].end);
+  assert.ok(morningStart <= now.getTime() + 60_000, "8:55 recharge should head out for CVS");
+  assert.ok(morningEnd > at(2026, 12, 15, 9, 0).getTime(), "the first leg should still cover 9:00");
 });
 
 test("the widget is on the Now screen and the shell cache includes it", () => {

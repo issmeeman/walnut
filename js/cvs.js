@@ -1,3 +1,4 @@
+import { zonedParts, zonedTimeToUtc } from "./time.js";
 import { clamp } from "./util.js";
 
 /** Matthew's report, Dec 10, 2026: CVS photo tasks, 9:00–9:50 AM. */
@@ -8,6 +9,21 @@ export const CVS_STORES = 3;
 
 export function inCvsWindow(parts) {
   return parts?.hour === 9 && parts.minute <= 50;
+}
+
+/**
+ * A time inside 9:00–9:50 when [start, end) covers more than a minute of that window.
+ * Planner slots that start at 8:52 still include 9:00–9:50, so they score from the overlap.
+ */
+export function cvsOverlapSample(start, end) {
+  if (!(start instanceof Date) || !(end instanceof Date)) return null;
+  const parts = zonedParts(start);
+  const windowStart = zonedTimeToUtc(parts.year, parts.month, parts.day, 9, 0);
+  const windowEnd = zonedTimeToUtc(parts.year, parts.month, parts.day, 9, 51);
+  const from = Math.max(start.getTime(), windowStart.getTime());
+  const to = Math.min(end.getTime(), windowEnd.getTime());
+  if (to - from <= 60_000) return null;
+  return new Date(from);
 }
 
 export function showCvsLogger(parts) {

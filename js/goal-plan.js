@@ -23,10 +23,11 @@ import {
   MIN_SPLIT_LEG_HOURS,
   closedHolidayError,
   holidayClampedEnd,
+  scorePlanSlot,
 } from "./recommend.js";
 import { holidayInfo } from "./holidays.js";
 import { attachRideNotes } from "./skips.js";
-import { bandFor, scoreAt, verdictFor, windPaceFactor, windPayFactor } from "./score.js";
+import { bandFor, verdictFor, windPaceFactor, windPayFactor } from "./score.js";
 import { formatTime, zonedParts } from "./time.js";
 
 export const GOAL_STEP_HOURS = 0.25;
@@ -99,7 +100,7 @@ export function buildQuarterSlots(start, end, ctx) {
     const hours = (endSlot - t) / 3600000;
     if (hours < 0.1) break;
     const at = new Date(t);
-    const scored = scoreAt(at, { ...(ctx || {}), now: ctx?.now || at, planning: true });
+    const scored = scorePlanSlot(at, new Date(endSlot), ctx, ctx?.now || at);
     const rates = goalRates(scored.score);
     const gust = scored.ride?.gustMph ?? scored.wx?.gustMph ?? null;
     const payFactor = windPayFactor(gust);

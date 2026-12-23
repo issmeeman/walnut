@@ -2,6 +2,7 @@ import { payFromScore } from "./earn.js";
 import { estOrdersPerHour, scoreAt, bandFor, verdictFor, windPaceFactor, windPayFactor } from "./score.js";
 import { DEFAULT_SCOOTER_ID, formatChargeHours, scooterById, spareScooterIdFor } from "./scooters.js";
 import { holidayCloseHour, holidayInfo, isClosedHoliday } from "./holidays.js";
+import { cvsOverlapSample } from "./cvs.js";
 import { attachRideNotes } from "./skips.js";
 import { formatHour, formatTime, zonedParts, zonedTimeToUtc } from "./time.js";
 import { TZ } from "./util.js";
@@ -466,9 +467,18 @@ function safetyReasonFor(scored) {
 
 /**
  * One slot per Next-hours bar: now, then now + 1 hour, and so on, through 11:59 PM.
- * Scoring at :00 and :30 was picking the 9:00–9:50 CVS bump and labeling it "now"
- * while the chart, sampled at 8:55 and 9:55, still showed the mid-30s.
+ * A slot that starts at 8:52 still covers 9:00–9:50, so it is scored from that overlap.
  */
+/** Score a planner slot from the CVS overlap when that slot still covers 9:00–9:50. */
+export function scorePlanSlot(start, end, ctx, now = null) {
+  const clock = ctx?.now instanceof Date ? ctx.now : now || start;
+  const clockParts = zonedParts(clock);
+  const sameDay = zonedParts(start).isoDate === clockParts.isoDate;
+  const windowStillOpen = clockParts.hour < 9 || (clockParts.hour === 9 && clockParts.minute <= 50);
+  const cvsAt = sameDay && windowStillOpen ? cvsOverlapSample(start, end) : null;
+  return scoreAt(cvsAt || start, { ...(ctx || {}), now: clock, planning: !cvsAt });
+}
+
 export function buildSlots(now, end, ctx) {
   const slots = [];
   const endMs = end.getTime();
@@ -479,7 +489,7 @@ export function buildSlots(now, end, ctx) {
     const dur = endSlot - startMs;
     if (dur < MIN_TAKE_HOURS * 3600000) break;
     const start = new Date(startMs);
-    const scored = scoreAt(start, { ...(ctx || {}), now, planning: true });
+    const scored = scorePlanSlot(start, new Date(endSlot), ctx, now);
     const level = scored.safety?.level || "unknown";
     const rideable = level === "good" || level === "caution" || level === "unknown";
     slots.push({
