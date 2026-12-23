@@ -17,9 +17,9 @@ import {
 import { INSIGHTS } from "../js/insights-data.js";
 import { zonedTimeToUtc } from "../js/time.js";
 
-test("the built-in history is 111 dashes, Oct 12 to Dec 22", () => {
-  assert.equal(historyCount(), 111);
-  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-22" });
+test("the built-in history is 112 dashes, Oct 12 to Dec 23", () => {
+  assert.equal(historyCount(), 112);
+  assert.deepEqual(historySpan(), { first: "2026-10-12", last: "2026-12-23" });
   const sunday = estimatePay(0, 8 * 60 + 59);
   assert.ok(sunday.dates.includes("2026-12-13"));
   const combined = ((23 + 32.9) / (104 + 86)) * 60;
@@ -47,7 +47,7 @@ test("Thursday at 5:03 PM is near the 3–6 PM dash-time check", () => {
 test("a bad morning can land under the usual range", () => {
   const morning = estimatePay(4, 8 * 60 + 30);
   assert.equal(dollars(morning.perHour), "$30");
-  assert.equal(dollars(morning.low), "$22");
+  assert.equal(dollars(morning.low), "$23");
   assert.equal(dollars(morning.high), "$34");
   assert.equal(dollars(morning.floor), "$13");
   assert.ok(morning.floor < morning.low);
@@ -132,7 +132,7 @@ test("the phone UI and the refresh job do not surface lane closures", () => {
   assert.match(app, /Next 2 hr/);
   assert.doesNotMatch(refresh, /LaneClosure/);
   assert.doesNotMatch(refresh, /loadClosures/);
-  assert.match(sw, /walnut-shell-v49/);
+  assert.match(sw, /walnut-shell-v50/);
   assert.match(sw, /js\/earn\.js/);
 });
 
@@ -162,8 +162,8 @@ test("scoreFit from insights.json is applied on load", () => {
   const baked = JSON.parse(readFileSync(new URL("../data/insights.json", import.meta.url), "utf8"));
   assert.ok(baked.scoreFit);
   assert.deepEqual(INSIGHTS.scoreFit, baked.scoreFit);
-  assert.equal(baked.generatedFrom.dashes, 111);
-  assert.equal(baked.scoreFit.n, 111);
+  assert.equal(baked.generatedFrom.dashes, 112);
+  assert.equal(baked.scoreFit.n, 112);
   const fit = currentScoreFit();
   assert.equal(fit.intercept, baked.scoreFit.intercept);
   assert.equal(fit.slope, baked.scoreFit.slope);

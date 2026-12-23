@@ -56,7 +56,7 @@ test("a cold dry weekday morning uses the morning line and does not mention the 
   assert.equal(early.id, "weekday-morning");
   assert.match(early.headline, /Weekday mornings run cooler/);
   assert.match(early.headline, /\$28\/dash hr/);
-  assert.match(early.detail, /35 dashes/);
+  assert.match(early.detail, /36 dashes/);
   assert.match(early.detail, /from more waiting/);
   assert.equal(early.thin, false);
   const late = insightView({ dow: 4, hour: 9, minute: 20 }, coldDry);
@@ -118,19 +118,19 @@ test("a blank active_min stays out of the active-hour average", () => {
   const morning = csv.find((line) => line.startsWith("2026-12-21,Mon,08:57,")).split(",");
   assert.equal(morning[5], "");
   assert.equal(morning[6], "63");
-  assert.equal(baked.generatedFrom.dashes, 111);
-  assert.equal(baked.baseline.n, 111);
-  assert.equal(baked.baseline.activeN, 110);
+  assert.equal(baked.generatedFrom.dashes, 112);
+  assert.equal(baked.baseline.n, 112);
+  assert.equal(baked.baseline.activeN, 111);
   assert.ok(Number.isFinite(baked.baseline.activeHr));
   assert.ok(baked.baseline.activeHr > 20 && baked.baseline.activeHr < 80);
   assert.ok(Number.isFinite(baked.baseline.dashHr));
 });
 
 test("insights.json carries the rebuilt scoreFit for the dash log", () => {
-  assert.equal(baked.generatedFrom.dashes, 111);
-  assert.equal(baked.generatedFrom.last, "2026-12-22");
-  assert.equal(baked.scoreFit.n, 111);
-  assert.equal(INSIGHTS.scoreFit.n, 111);
+  assert.equal(baked.generatedFrom.dashes, 112);
+  assert.equal(baked.generatedFrom.last, "2026-12-23");
+  assert.equal(baked.scoreFit.n, 112);
+  assert.equal(INSIGHTS.scoreFit.n, 112);
   assert.ok(Number.isFinite(baked.scoreFit.intercept));
   assert.ok(Number.isFinite(baked.scoreFit.slope));
   assert.ok(baked.scoreFit.band > 0);
