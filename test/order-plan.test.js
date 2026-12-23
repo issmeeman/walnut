@@ -31,9 +31,9 @@ function ctxAt(now, tempF = 58) {
 test("delivery stats fall back to the 106-dash per-delivery distribution", () => {
   assert.deepEqual(DELIVERY_FALLBACK, { avgPay: 9.92, lowPay: 8.21, highPay: 12.6, deliveries: 594, dashes: 106 });
   const stats = currentDeliveryStats();
-  assert.equal(stats.deliveries, 610);
-  assert.equal(stats.dashes, 112);
-  assert.ok(Math.abs(stats.avgPay - 10.01) < 0.02);
+  assert.equal(stats.deliveries, 614);
+  assert.equal(stats.dashes, 113);
+  assert.ok(Math.abs(stats.avgPay - 10.04) < 0.02);
   const ten = payForOrders(10, DELIVERY_FALLBACK);
   assert.equal(ten.low, 82);
   assert.equal(ten.high, 126);

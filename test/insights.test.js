@@ -17,7 +17,7 @@ const mild = { tempF: 62, rain: false, pop: 0, windMph: 8, precipIn: 0 };
 
 test("the baked cards are the only lines, and each one clears the gate", () => {
   assert.deepEqual(INSIGHTS.cards, baked.cards);
-  assert.deepEqual(INSIGHTS.cards.map((c) => c.id), ["dinner", "weekday-morning", "late-morning-start"]);
+  assert.deepEqual(INSIGHTS.cards.map((c) => c.id), ["dinner", "weekday-morning"]);
   for (const card of INSIGHTS.cards) {
     assert.equal(passesGate(card), true, card.id);
     assert.equal(card.weather, undefined);
@@ -45,7 +45,7 @@ test("Friday evening rain shows the dinner line, not a weather or $45 claim", ()
   assert.match(rainy.headline, /Dinners run hotter/);
   assert.match(rainy.headline, /\$38\/dash hr/);
   assert.match(rainy.detail, /21 dashes/);
-  assert.match(rainy.detail, /\$8 over/);
+  assert.match(rainy.detail, /\$7 over/);
   assert.match(rainy.detail, /this hour is thin/);
   assert.doesNotMatch(rainy.detail, /waiting/);
   assert.doesNotMatch(`${rainy.headline} ${rainy.detail}`, /45|rain|cold|snow|wind|CVS|Supremo|best slot/i);
@@ -68,8 +68,8 @@ test("a cold dry weekday morning uses the morning line and does not mention the 
 
 test("ordinary hours and weekend mornings stay quiet", () => {
   assert.equal(insightView({ dow: 2, hour: 15 }, mild), null);
-  assert.equal(insightView({ dow: 6, hour: 9 }, mild).id, "late-morning-start");
-  assert.equal(insightView({ dow: 0, hour: 9 }, coldDry).id, "late-morning-start");
+  assert.equal(insightView({ dow: 6, hour: 9 }, mild), null);
+  assert.equal(insightView({ dow: 0, hour: 9 }, coldDry), null);
   assert.equal(insightView({ dow: 0, hour: 22 }, mild), null);
 });
 
@@ -118,19 +118,19 @@ test("a blank active_min stays out of the active-hour average", () => {
   const morning = csv.find((line) => line.startsWith("2026-12-21,Mon,08:57,")).split(",");
   assert.equal(morning[5], "");
   assert.equal(morning[6], "63");
-  assert.equal(baked.generatedFrom.dashes, 112);
-  assert.equal(baked.baseline.n, 112);
-  assert.equal(baked.baseline.activeN, 111);
+  assert.equal(baked.generatedFrom.dashes, 113);
+  assert.equal(baked.baseline.n, 113);
+  assert.equal(baked.baseline.activeN, 112);
   assert.ok(Number.isFinite(baked.baseline.activeHr));
   assert.ok(baked.baseline.activeHr > 20 && baked.baseline.activeHr < 80);
   assert.ok(Number.isFinite(baked.baseline.dashHr));
 });
 
 test("insights.json carries the rebuilt scoreFit for the dash log", () => {
-  assert.equal(baked.generatedFrom.dashes, 112);
+  assert.equal(baked.generatedFrom.dashes, 113);
   assert.equal(baked.generatedFrom.last, "2026-12-23");
-  assert.equal(baked.scoreFit.n, 112);
-  assert.equal(INSIGHTS.scoreFit.n, 112);
+  assert.equal(baked.scoreFit.n, 113);
+  assert.equal(INSIGHTS.scoreFit.n, 113);
   assert.ok(Number.isFinite(baked.scoreFit.intercept));
   assert.ok(Number.isFinite(baked.scoreFit.slope));
   assert.ok(baked.scoreFit.band > 0);

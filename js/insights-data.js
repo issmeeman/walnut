@@ -12,13 +12,13 @@ export const INSIGHTS = {
       ],
       "specificity": 1,
       "headline": "Dinners run hotter · about $38/dash hr",
-      "detail": "21 dashes · $8 over your other hours",
+      "detail": "21 dashes · $7 over your other hours",
       "n": 21,
       "mean": 39.4,
       "pooled": 38.48,
-      "diff": 7.91,
-      "pooledDiff": 7.54,
-      "p": 0.0001,
+      "diff": 7.85,
+      "pooledDiff": 7.47,
+      "p": 0.0002,
       "hourN": {
         "17": 9,
         "18": 7,
@@ -49,9 +49,9 @@ export const INSIGHTS = {
       "n": 36,
       "mean": 29.04,
       "pooled": 27.87,
-      "diff": -5.79,
-      "pooledDiff": -6.46,
-      "p": 0.0008,
+      "diff": -5.83,
+      "pooledDiff": -6.49,
+      "p": 0.0007,
       "hourN": {
         "5": 0,
         "6": 0,
@@ -60,46 +60,22 @@ export const INSIGHTS = {
         "9": 5
       },
       "waiting": "more"
-    },
-    {
-      "id": "late-morning-start",
-      "dow": null,
-      "hours": [
-        9,
-        10,
-        11
-      ],
-      "specificity": 1,
-      "headline": "Starts after 9:15 run cooler · about $27/dash hr",
-      "detail": "9 dashes · $5 under your other hours",
-      "n": 9,
-      "mean": 27.12,
-      "pooled": 27.4,
-      "diff": -6.36,
-      "pooledDiff": -5.35,
-      "p": 0.0422,
-      "hourN": {
-        "9": 2,
-        "10": 2,
-        "11": 5
-      },
-      "waiting": null
     }
   ],
   "scoreFit": {
-    "intercept": 18.4,
-    "slope": 0.33,
+    "intercept": 18.9,
+    "slope": 0.32,
     "band": 8,
     "minScore": 14,
     "maxScore": 83,
-    "n": 112
+    "n": 113
   },
   "deliveryStats": {
-    "avgPay": 10.01,
-    "lowPay": 8.18,
-    "highPay": 12.48,
-    "deliveries": 610,
-    "dashes": 112
+    "avgPay": 10.04,
+    "lowPay": 8.21,
+    "highPay": 12.6,
+    "deliveries": 614,
+    "dashes": 113
   },
   "payKeep": 0.76
 };
