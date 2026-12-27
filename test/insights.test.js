@@ -118,19 +118,19 @@ test("a blank active_min stays out of the active-hour average", () => {
   const morning = csv.find((line) => line.startsWith("2026-12-21,Mon,08:57,")).split(",");
   assert.equal(morning[5], "");
   assert.equal(morning[6], "63");
-  assert.equal(baked.generatedFrom.dashes, 113);
-  assert.equal(baked.baseline.n, 113);
-  assert.equal(baked.baseline.activeN, 112);
+  assert.equal(baked.generatedFrom.dashes, 114);
+  assert.equal(baked.baseline.n, 114);
+  assert.equal(baked.baseline.activeN, 113);
   assert.ok(Number.isFinite(baked.baseline.activeHr));
   assert.ok(baked.baseline.activeHr > 20 && baked.baseline.activeHr < 80);
   assert.ok(Number.isFinite(baked.baseline.dashHr));
 });
 
 test("insights.json carries the rebuilt scoreFit for the dash log", () => {
-  assert.equal(baked.generatedFrom.dashes, 113);
-  assert.equal(baked.generatedFrom.last, "2026-12-23");
-  assert.equal(baked.scoreFit.n, 113);
-  assert.equal(INSIGHTS.scoreFit.n, 113);
+  assert.equal(baked.generatedFrom.dashes, 114);
+  assert.equal(baked.generatedFrom.last, "2026-12-27");
+  assert.equal(baked.scoreFit.n, 114);
+  assert.equal(INSIGHTS.scoreFit.n, 114);
   assert.ok(Number.isFinite(baked.scoreFit.intercept));
   assert.ok(Number.isFinite(baked.scoreFit.slope));
   assert.ok(baked.scoreFit.band > 0);
